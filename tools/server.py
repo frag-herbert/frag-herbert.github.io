@@ -69,7 +69,15 @@ class H(http.server.SimpleHTTPRequestHandler):
             with open(ATTRAPPE + ".log", "a") as f:
                 f.write("aenderungen " + json.dumps(satz, ensure_ascii=False) + "\n")
             self.antwort(200, json.dumps({"vorgang": satz.get("vorgang"), "stand": stand, "geschrieben": 1,
-                                          "plaetze": [{"id": p["id"], "ergebnis": "uebernommen", "s": stand} for p in satz.get("plaetze", [])]}).encode())
+                                          "plaetze": [{"id": p["id"], "ergebnis": "uebernommen", "s": stand} for p in satz.get("plaetze", [])],
+                                          "fotos": [{"id": f["id"], "ergebnis": "entfernt"} for f in satz.get("fotos_entfernen") or []]}).encode())
+        elif u.path == "/api/frag_herbert/foto" and self.command == "POST":
+            roh = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            if not angemeldet:
+                return self.antwort(401) or True
+            with open(ATTRAPPE + ".log", "a") as f:
+                f.write(f"foto {q.get('id')} {q.get('platz')} {len(roh)} {roh[:2].hex()}\n")
+            self.antwort(200, json.dumps({"id": q.get("id"), "neu": True}).encode())
         elif u.path == "/api/frag_herbert/camper":
             self.antwort(200, json.dumps(a.get("camper") or {"lat": None, "lon": None}).encode() if angemeldet else b"")
         elif u.path.startswith("/api/frag_herbert/foto/"):

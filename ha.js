@@ -9,8 +9,8 @@
  *              (haZusammenfuehren), schicken; abgelehnt, weil HA den Platz inzwischen geändert hat → noch eine Runde
  *   Camper:    GET <HA>/api/frag_herbert/camper → { lat, lon, zeit } (Filter/Sortierung „Entfernung vom Camper“)
  */
-import { speicher, BESTAND } from "./speicher.js?v=15";
-import { platzPruefen, fotoPruefen, haZusammenfuehren, neueId } from "./plaetze.js?v=15";
+import { speicher, BESTAND } from "./speicher.js?v=16";
+import { platzPruefen, fotoPruefen, haZusammenfuehren, neueId } from "./plaetze.js?v=16";
 
 const SEITE = new URL("./", location.href).href.split(/[?#]/)[0];
 const K = { ha: "herbert-ha", zustand: "herbert-ha-zustand", bestand: "herbert-bestand", loeschen: "herbert-ha-loeschen" };
@@ -75,8 +75,8 @@ export const ha = {
     return n.access_token;
   },
 
-  async holen(pfad, { method = "GET", body } = {}) {
-    const headers = { Authorization: `Bearer ${await this.token()}`, ...(body ? { "Content-Type": "application/json" } : {}) };
+  async holen(pfad, { method = "GET", body, typ = "application/json" } = {}) {
+    const headers = { Authorization: `Bearer ${await this.token()}`, ...(body ? { "Content-Type": typ } : {}) };
     const r = await abruf(`${this.adresse}${pfad}`, { method, headers, body, cache: "no-store" });
     if (r.status === 404) throw new Error("In Home Assistant fehlt die Integration „Frag Herbert“ (oder sie ist zu alt).");
     if (r.status === 401) { merke(K.ha, { adresse: this.adresse }); throw new Error("Die Anmeldung bei Home Assistant ist abgelaufen. Bitte neu verbinden."); }
@@ -111,25 +111,40 @@ export const ha = {
    * Inhalt mit derselben Vorgangs-ID (HA spielt ihn dann nicht doppelt ein).
    */
   async abgleichen() {
-    let geschickt = 0, w = {};
+    let geschickt = 0, w = {}, fq;
     for (let runde = 0; runde < 3; runde++) {
       await this.standHolen();
       w = (await speicher.meta("ha-warteschlange")) || {};
+      fq = (await speicher.meta("ha-fotos")) || { hoch: [], weg: [] };
       const ids = Object.keys(w).filter((id) => !w[id].fehler);
-      if (!ids.length) break;
+      if (!ids.length && !fq.weg.length) break;
       const { plaetze } = await speicher.alles();
-      const satz = { plaetze: ids.map((id) => plaetze.find((p) => p.id === id)).filter(Boolean).map((p) => ({ id: p.id, basis: w[p.id].basis, platz: p })) };
-      const inhalt = JSON.stringify(satz.plaetze), alt = await speicher.meta("ha-vorgang");
+      const satz = { plaetze: ids.map((id) => plaetze.find((p) => p.id === id)).filter(Boolean).map((p) => ({ id: p.id, basis: w[p.id].basis, platz: p })),
+        fotos_entfernen: fq.weg };
+      const inhalt = JSON.stringify([satz.plaetze, satz.fotos_entfernen]), alt = await speicher.meta("ha-vorgang");
       satz.vorgang = alt?.inhalt === inhalt ? alt.id : neueId();
       await speicher.metaSetzen("ha-vorgang", { id: satz.vorgang, inhalt });
       const gesendet = new Date().toISOString();
       const r = await (await this.holen("/api/frag_herbert/aenderungen", { method: "POST", body: JSON.stringify(satz) })).json();
-      await speicher.haBestaetigt(Array.isArray(r.plaetze) ? r.plaetze : [], gesendet);
-      geschickt += (r.plaetze || []).filter((x) => x.ergebnis === "uebernommen").length;
-      if (!(r.plaetze || []).some((x) => x.ergebnis === "geaendert")) { await this.standHolen(); break; }
+      await speicher.haBestaetigt(Array.isArray(r.plaetze) ? r.plaetze : [], gesendet, Array.isArray(r.fotos) ? r.fotos : []);
+      geschickt += (r.plaetze || []).filter((x) => x.ergebnis === "uebernommen").length + (r.fotos || []).length;
+      if (!(r.plaetze || []).some((x) => x.ergebnis === "geaendert")) break;
     }
+    // Fotos einzeln hochladen (Stufe 2d); ein Abbruch lässt den Rest in der Warteschlange
+    fq = (await speicher.meta("ha-fotos")) || { hoch: [], weg: [] };
+    const { fotos } = await speicher.alles();
+    for (const e of fq.hoch) {
+      const bild = await speicher.bild(`${e.id}|g`), f = fotos.find((x) => x.id === e.id);
+      if (!bild || !f) { await speicher.haFotoHochgeladen(e.id); continue; } // inzwischen gelöscht
+      const frage = new URLSearchParams({ platz: e.platz, id: e.id, ...(f.aufnahme ? { aufnahme: f.aufnahme } : {}) });
+      await this.holen(`/api/frag_herbert/foto?${frage}`, { method: "POST", body: bild, typ: "image/jpeg" });
+      await speicher.haFotoHochgeladen(e.id);
+      geschickt++;
+    }
+    await this.standHolen();
     w = (await speicher.meta("ha-warteschlange")) || {};
-    return { geschickt, offen: Object.keys(w).length, fehler: Object.values(w).map((e) => e.fehler).filter(Boolean) };
+    fq = (await speicher.meta("ha-fotos")) || { hoch: [], weg: [] };
+    return { geschickt, offen: Object.keys(w).length + fq.hoch.length + fq.weg.length, fehler: Object.values(w).map((e) => e.fehler).filter(Boolean) };
   },
 
   /** Standort des Campers aus HA → { lat, lon, zeit } oder null. */

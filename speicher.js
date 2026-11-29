@@ -102,6 +102,13 @@ async function vormerken(meta, alt, neu) {
   await warten(meta.put(w, "ha-warteschlange"));
 }
 
+/** HA-Bestand: Fotos zum Hochladen (hoch) und zum Löschen in HA (weg), meta „ha-fotos“. */
+async function fotoVormerken(meta, fn) {
+  const q = (await warten(meta.get("ha-fotos"))) || { hoch: [], weg: [] };
+  fn(q);
+  await warten(meta.put(q, "ha-fotos"));
+}
+
 const zaehlen = async (meta) => meta.put(((await warten(meta.get("aenderungen"))) || 0) + 1, "aenderungen");
 const vermerkeLesen = async (meta) => ({ plaetze: {}, fotos: {}, ...((await warten(meta.get("grabsteine"))) || {}) });
 const jetzt = () => new Date().toISOString();
@@ -163,19 +170,23 @@ export const speicher = {
       s.bilder.put(g, `${foto.id}|g`);
       s.bilder.put(v, `${foto.id}|v`);
       await warten(s.fotos.add(foto));
-    });
+      if (BESTAND === "ha") await fotoVormerken(s.meta, (q) => q.hoch.push({ id: foto.id, platz: foto.platz }));
+    }, { ha: true });
   },
   fotoEntfernen: (id, vermerken = false) => schreibend(["fotos", "bilder"], async (s) => {
-    const f = vermerken ? await warten(s.fotos.get(id)) : null;
+    const f = vermerken || BESTAND === "ha" ? await warten(s.fotos.get(id)) : null;
     s.bilder.delete(`${id}|g`);
     s.bilder.delete(`${id}|v`);
     await warten(s.fotos.delete(id));
+    // HA-Bestand: noch nicht hochgeladen → nur aus der Warteschlange; sonst in HA löschen lassen
+    if (BESTAND === "ha" && f) await fotoVormerken(s.meta, (q) => { if (q.hoch.some((x) => x.id === id)) q.hoch = q.hoch.filter((x) => x.id !== id); else q.weg.push({ id, platz: f.platz }); });
+    if (BESTAND === "ha") return;
     if (f) {
       const v = await vermerkeLesen(s.meta);
       v.fotos[id] = { zeit: jetzt(), platz: f.platz };
       await warten(s.meta.put(v, "grabsteine"));
     }
-  }),
+  }, { ha: true }),
   vermerke: () => transaktion(["meta"], "readonly", (s) => vermerkeLesen(s.meta)),
 
   /**
@@ -291,7 +302,11 @@ export const speicher = {
     const konflikte = [];
     await transaktion(["plaetze", "fotos", "bilder", "meta"], "readwrite", async (s) => {
       // Die Fotoliste kommt immer ganz (auch bei „Änderungen seit Stand N“), Plätze nur bei ganz
-      const bleiben = new Set(fotos.map((f) => f.id));
+      // Fotos, die hier hinzugefügt und noch nicht hochgeladen sind, bleiben; hier gelöschte kommen nicht zurück
+      const fq = (await warten(s.meta.get("ha-fotos"))) || { hoch: [], weg: [] }, weg = new Set(fq.weg.map((x) => x.id));
+      const eigene = [];
+      for (const x of fq.hoch) { const f = await warten(s.fotos.get(x.id)); if (f) eigene.push(f); }
+      const bleiben = new Set([...fotos.map((f) => f.id), ...eigene.map((f) => f.id)]);
       for (const k of await warten(s.bilder.getAllKeys())) if (!bleiben.has(String(k).split("|")[0])) s.bilder.delete(k);
       // Plätze mit Änderungen, die noch nicht in HA sind: nicht überschreiben, sondern zum Abgleich zurückgeben (ha.js)
       const w = (await warten(s.meta.get("ha-warteschlange"))) || {};
@@ -308,7 +323,8 @@ export const speicher = {
         else s.plaetze.put(p);
       }
       if (ganz) for (const [id, p] of lokal) if (!konflikte.some((k) => k.lokal.id === id)) s.plaetze.put(p);
-      for (const f of fotos) s.fotos.put(f);
+      for (const f of fotos) if (!weg.has(f.id)) s.fotos.put(f);
+      for (const f of eigene) s.fotos.put(f);
       s.meta.put(neuBasis, "ha-basis");
       s.meta.put(w, "ha-warteschlange");
       s.meta.put(gelesen, "ha-gelesen");
@@ -326,8 +342,11 @@ export const speicher = {
     });
   },
   /** Antwort von HA auf den Änderungssatz: übernommene Plätze aus der Warteschlange (außer sie wurden seit dem Senden wieder geändert). */
-  async haBestaetigt(ergebnisse, gesendet) {
+  async haBestaetigt(ergebnisse, gesendet, fotoErgebnisse = []) {
     await transaktion(["meta"], "readwrite", async (s) => {
+      const fq = (await warten(s.meta.get("ha-fotos"))) || { hoch: [], weg: [] }, erledigt = new Set(fotoErgebnisse.map((x) => x.id));
+      fq.weg = fq.weg.filter((x) => !erledigt.has(x.id));
+      s.meta.put(fq, "ha-fotos");
       const w = (await warten(s.meta.get("ha-warteschlange"))) || {}, b = (await warten(s.meta.get("ha-basis"))) || {};
       for (const r of ergebnisse) {
         const e = w[r.id];
@@ -342,6 +361,12 @@ export const speicher = {
     });
     kanal?.postMessage("geaendert");
   },
+  /** Foto ist in HA angekommen: aus der Warteschlange. */
+  haFotoHochgeladen: (id) => transaktion(["meta"], "readwrite", async (s) => {
+    const fq = (await warten(s.meta.get("ha-fotos"))) || { hoch: [], weg: [] };
+    fq.hoch = fq.hoch.filter((x) => x.id !== id);
+    await warten(s.meta.put(fq, "ha-fotos"));
+  }),
   /** Aus HA geholtes Bild ablegen (Zwischenspeicher für offline). */
   bildMerken: (schluessel, daten) => transaktion(["bilder"], "readwrite", (s) => warten(s.bilder.put(daten, schluessel))),
 

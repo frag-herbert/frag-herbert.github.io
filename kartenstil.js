@@ -189,7 +189,7 @@ export function kartenstil({ dunkel = false, ebene = "standard", plaetze = leer,
     ...Object.fromEntries((d.laender || []).map((l) => [`bild-${l.id}`, { type: "raster", tiles: [LUFTBILD + l.kacheln], tileSize: 256, bounds: l.gebiet, minzoom: 8,
       maxzoom: l.max, attribution: l.quelle }])),
     camper: { type: "geojson", data: camper },
-    plaetze: { type: "geojson", data: plaetze, cluster: true, clusterRadius: 46, clusterMaxZoom: 12 },
+    plaetze: { type: "geojson", data: plaetze, cluster: true, clusterRadius: 30, clusterMaxZoom: 10 }, // Plätze bleiben beim Herauszoomen länger einzeln
     hover: { type: "geojson", data: hover },
     auswahl: { type: "geojson", data: auswahl },
   };
