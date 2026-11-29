@@ -4,20 +4,20 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=14";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=14";
-import { speicher, BESTAND, NUR_LESEN } from "./speicher.js?v=14";
-import { ha } from "./ha.js?v=14";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=14";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=14";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=14";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=14";
-import { Karte } from "./karte.js?v=14";
-import { EBENEN } from "./kartenstil.js?v=14";
-import { Blatt } from "./blatt.js?v=14";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=14";
+import { icon } from "./icons.js?v=15";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=15";
+import { speicher, BESTAND, NUR_LESEN } from "./speicher.js?v=15";
+import { ha } from "./ha.js?v=15";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=15";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=15";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=15";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=15";
+import { Karte } from "./karte.js?v=15";
+import { EBENEN } from "./kartenstil.js?v=15";
+import { Blatt } from "./blatt.js?v=15";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=15";
 
-const VERSION = "0.12.0";
+const VERSION = "0.13.0";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, nur lesen (KONZEPT-WEBAPP.md 12.2.1)
 const HA_NEU_MIN = 10; // so lange nach dem letzten Holen holt die App beim Zurückkehren erneut
@@ -553,7 +553,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     return `<div><div class="ueber">Plätze</div><div class="segmente" id="m-bestand">
         <button data-bestand="lokal" class="${HA ? "" : "an"}">Auf diesem Gerät</button><button data-bestand="ha" class="${HA ? "an" : ""}">Home Assistant</button></div></div>
       <div><div class="ueber">Home Assistant</div><div class="block">
-        ${HA ? zeile(`${plural(n, "Platz", "Plätze")} aus Home Assistant`, `${stand}. Beschreibung und Nächte änderst du hier; Besuche, Fotos und neue Plätze vorerst in der Camper-App.`, `<button class="knopf flach" id="m-ha-holen" ${ha.verbunden ? "" : "disabled"}>Abgleichen</button>`) : ""}
+        ${HA ? zeile(`${plural(n, "Platz", "Plätze")} aus Home Assistant`, `${stand}. Beschreibung, Besuche und Nächte änderst du hier; Fotos und neue Plätze vorerst in der Camper-App.`, `<button class="knopf flach" id="m-ha-holen" ${ha.verbunden ? "" : "disabled"}>Abgleichen</button>`) : ""}
         ${ha.verbunden ? zeile("Verbunden", esc(ha.adresse), `<button class="knopf flach" id="m-ha-abmelden">Abmelden</button>`)
           : zeile("Nicht angemeldet", esc(ha.adresse || ""), `<button class="knopf flach" id="m-ha-verbinden">Verbinden</button>`)}</div></div>`;
   },

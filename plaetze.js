@@ -114,8 +114,8 @@ export function zusammenfuehren(a, b) {
 
 /**
  * HA-Bestand (Stufe 2a): Platz aus HA mit den noch nicht übertragenen Änderungen dieses Geräts (offen = Eintrag der Warteschlange).
- * Lokal geänderte Felder bleiben, außer HA hat dasselbe Feld danach geändert (neuere Zeit, Regel 12.8.4); lokal geänderte Nächte
- * bleiben (Handangaben). Alles andere kommt aus HA.
+ * Lokal geänderte Felder bleiben, außer HA hat dasselbe Feld danach geändert (neuere Zeit, Regel 12.8.4); lokal angelegte, geänderte oder
+ * gelöschte Besuche und lokal geänderte Nächte bleiben. Alles andere kommt aus HA (auch Besuche, die HA inzwischen erkannt hat).
  */
 export function haZusammenfuehren(lokal, ha, offen) {
   const p = structuredClone(ha);
@@ -123,6 +123,14 @@ export function haZusammenfuehren(lokal, ha, offen) {
     if (!FELDER.includes(k) || ms(ha.zeiten?.[k]) > ms(lokal.zeiten?.[k])) continue;
     p[k] = lokal[k];
     p.zeiten[k] = lokal.zeiten[k];
+  }
+  // Besuche, die hier angelegt, geändert oder gelöscht wurden: die Fassung dieses Geräts (Nächte aus HA bleiben dabei erhalten)
+  for (const id of offen?.besuche || []) {
+    const l = lokal.besuche.find((x) => x.id === id);
+    if (!l) continue;
+    const i = p.besuche.findIndex((x) => x.id === id);
+    const neu = { ...structuredClone(l), naechte_auto: i >= 0 ? p.besuche[i].naechte_auto : l.naechte_auto };
+    if (i >= 0) p.besuche[i] = neu; else p.besuche.push(neu);
   }
   for (const [id, naechte] of Object.entries(offen?.naechte || {})) {
     const h = p.besuche.find((x) => x.id === id), l = lokal.besuche.find((x) => x.id === id);

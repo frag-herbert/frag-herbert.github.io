@@ -2,9 +2,9 @@
  * Datenschicht: liest und schreibt die lokale Datenbank (speicher.js) und liefert der Oberfläche fertige Plätze (plaetze.js).
  * Im Bestand „ha“ (Kopie aus Home Assistant, nur lesen) kommen fehlende Bilder bei Bedarf aus HA (ha.js).
  */
-import { speicher, BESTAND } from "./speicher.js?v=14";
-import { ha } from "./ha.js?v=14";
-import { aufbereiten, neuerBesuch, neuerPlatz, neueId, platzBei, setzen, jetztIso, lokal, PAPIERKORB_TAGE } from "./plaetze.js?v=14";
+import { speicher, BESTAND } from "./speicher.js?v=15";
+import { ha } from "./ha.js?v=15";
+import { aufbereiten, neuerBesuch, neuerPlatz, neueId, platzBei, setzen, jetztIso, lokal, PAPIERKORB_TAGE } from "./plaetze.js?v=15";
 
 export const APP_URL = new URL("./", location.href).href.split(/[?#]/)[0];
 export const SPEICHER = { ansicht: "herbert-ansicht", hinweise: "herbert-hinweise" };
@@ -23,7 +23,7 @@ export const quelle = {
     if (BESTAND === "lokal") for (const p of plaetze) if (p.geloescht && p.geloescht < grenze) await speicher.platzEntfernen(p.id, true);
     const da = plaetze.filter((p) => !p.geloescht).map((p) => aufbereiten(p, fotos));
     const korb = plaetze.filter((p) => p.geloescht && p.geloescht >= grenze).sort((a, b) => b.geloescht.localeCompare(a.geloescht)).map((p) => ({ id: p.id, name: p.name || "Ohne Namen", geloescht: p.geloescht }));
-    if (BESTAND === "ha") return { plaetze: da, papierkorb: [], ha: true, gelesen: await speicher.meta("ha-gelesen"), aenderungen: 0, offen: (await speicher.meta("ha-warteschlange")) || {} };
+    if (BESTAND === "ha") return { plaetze: da, papierkorb: korb, ha: true, gelesen: await speicher.meta("ha-gelesen"), aenderungen: 0, offen: (await speicher.meta("ha-warteschlange")) || {} };
     return { plaetze: da, papierkorb: korb, backup: await speicher.meta("backup"), aenderungen: (await speicher.meta("aenderungen")) || 0 };
   },
 
@@ -36,8 +36,8 @@ export const quelle = {
   // { ha: true }: auch im HA-Bestand erlaubt, kommt in die Warteschlange (Stufe 2a: Felder und Nächte)
   speichern: (id, werte) => speicher.platzAendern(id, (p) => setzen(p, { ...werte, gepflegt: true }), { ha: true }),
   feld: (id, werte) => speicher.platzAendern(id, (p) => setzen(p, werte)),
-  loeschen: (id) => speicher.platzAendern(id, (p) => setzen(p, { geloescht: jetztIso() })),
-  wiederherstellen: (id) => speicher.platzAendern(id, (p) => setzen(p, { geloescht: null })),
+  loeschen: (id) => speicher.platzAendern(id, (p) => setzen(p, { geloescht: jetztIso() }), { ha: true }),
+  wiederherstellen: (id) => speicher.platzAendern(id, (p) => setzen(p, { geloescht: null }), { ha: true }),
   entfernen: (ids) => speicher.plaetzeEntfernen([].concat(ids)),
   bei: (plaetze, lat, lon) => platzBei(plaetze, lat, lon),
 
@@ -54,14 +54,20 @@ export const quelle = {
   // ------------------------------------------------------------ Besuche
   async besuchAnlegen(id, b) {
     const neu = neuerBesuch(b);
-    await speicher.platzAendern(id, (p) => { p.besuche.push(neu); });
+    await speicher.platzAendern(id, (p) => {
+      // HA-Bestand: ID = Minute der Ankunft wie bei der Erkennung auf dem Pi (falls frei)
+      if (BESTAND === "ha" && !p.besuche.some((x) => x.id === neu.ankunft.slice(0, 16))) neu.id = neu.ankunft.slice(0, 16);
+      p.besuche.push(neu);
+    }, { ha: true });
     return neu.id;
   },
   besuchAendern: (id, besuch, werte) => speicher.platzAendern(id, (p) => {
     const b = p.besuche.find((x) => x.id === besuch);
     if (!b) throw new Error("Besuch nicht gefunden");
+    // Plätze ohne Besuch („vorgemerkt“) gibt es in HA nicht (KONZEPT-WEBAPP.md 12.2.2)
+    if (BESTAND === "ha" && werte.weg && !p.besuche.some((x) => x.id !== besuch && !x.weg)) throw new Error("Der letzte Besuch eines Platzes aus Home Assistant lässt sich nicht löschen – lösche stattdessen den Platz.");
     Object.assign(b, werte, { t: jetztIso() });
-  }),
+  }, { ha: true }),
   /** Handangabe nur, wo sie vom automatischen Wert abweicht (aus HA: naechte_auto, sonst „im“); gleich → zurück auf automatisch. */
   nachtSetzen: (id, besuch, nacht, art) => speicher.platzAendern(id, (p) => {
     const b = p.besuche.find((x) => x.id === besuch);

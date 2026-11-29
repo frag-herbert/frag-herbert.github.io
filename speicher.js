@@ -11,8 +11,9 @@
  */
 /*
  * Zwei Bestände in getrennten Datenbanken (KONZEPT-WEBAPP.md 12.2.1): „lokal“ (Vorgabe) und „ha“ = Kopie des Stands aus Home Assistant.
- * Im HA-Bestand darf nur geändert werden, was nach HA zurück kann (Stufe 2a: Felder und Nächte über platzAendern(…, { ha: true }));
- * jede solche Änderung kommt in die Warteschlange (meta „ha-warteschlange“, je Platz { basis, seit, felder, naechte, fehler }).
+ * Im HA-Bestand darf nur geändert werden, was nach HA zurück kann (Stufe 2a: Felder und Nächte, 2b: Besuche, Löschen/Wiederherstellen –
+ * über platzAendern(…, { ha: true })); jede solche Änderung kommt in die Warteschlange (meta „ha-warteschlange“, je Platz
+ * { basis, seit, felder, naechte, besuche, fehler }).
  * Sonst schreiben dort nur haUebernehmen(), haZusammengefuehrt(), haBestaetigt() und bildMerken().
  * Gewählt wird vor dem Laden (localStorage); umschalten = Seite neu laden.
  */
@@ -79,7 +80,12 @@ async function transaktion(namen, modus, fn, zweiterVersuch = false) {
 async function vormerken(meta, alt, neu) {
   const w = (await warten(meta.get("ha-warteschlange"))) || {};
   const basis = ((await warten(meta.get("ha-basis"))) || {})[neu.id] ?? 0;
-  const e = w[neu.id] || { basis, felder: [], naechte: {} };
+  const e = w[neu.id] || { basis, felder: [], naechte: {}, besuche: [] };
+  e.besuche ||= [];
+  const zeitenVon = (b) => JSON.stringify([b?.ankunft, b?.abfahrt || null, !!b?.weg]);
+  for (const b of neu.besuche || []) {
+    if (zeitenVon(b) !== zeitenVon((alt.besuche || []).find((x) => x.id === b.id)) && !e.besuche.includes(b.id)) e.besuche.push(b.id);
+  }
   for (const k of Object.keys(neu.zeiten || {})) if (neu.zeiten[k] !== alt.zeiten?.[k] && !e.felder.includes(k)) e.felder.push(k);
   for (const b of neu.besuche || []) {
     const a = (alt.besuche || []).find((x) => x.id === b.id), vorher = a?.naechte || {}, jetzt_ = b.naechte || {};
@@ -89,7 +95,7 @@ async function vormerken(meta, alt, neu) {
       if (!liste.includes(n)) liste.push(n);
     }
   }
-  if (!e.felder.length && !Object.keys(e.naechte).length) return;
+  if (!e.felder.length && !Object.keys(e.naechte).length && !e.besuche.length) return;
   e.seit = jetzt();
   delete e.fehler;
   w[neu.id] = e;
