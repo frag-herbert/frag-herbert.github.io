@@ -4,20 +4,20 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=13";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=13";
-import { speicher, BESTAND, NUR_LESEN } from "./speicher.js?v=13";
-import { ha } from "./ha.js?v=13";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=13";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=13";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=13";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=13";
-import { Karte } from "./karte.js?v=13";
-import { EBENEN } from "./kartenstil.js?v=13";
-import { Blatt } from "./blatt.js?v=13";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=13";
+import { icon } from "./icons.js?v=14";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=14";
+import { speicher, BESTAND, NUR_LESEN } from "./speicher.js?v=14";
+import { ha } from "./ha.js?v=14";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=14";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=14";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=14";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=14";
+import { Karte } from "./karte.js?v=14";
+import { EBENEN } from "./kartenstil.js?v=14";
+import { Blatt } from "./blatt.js?v=14";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=14";
 
-const VERSION = "0.11.1";
+const VERSION = "0.12.0";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, nur lesen (KONZEPT-WEBAPP.md 12.2.1)
 const HA_NEU_MIN = 10; // so lange nach dem letzten Holen holt die App beim Zurückkehren erneut
@@ -45,7 +45,10 @@ const SORTIERUNG = {
   besuche: ["Besuche", (a, b) => b.besuche - a.besuche || b.naechte - a.naechte],
   name: ["Name", (a, b) => a.name.localeCompare(b.name, "de")],
 };
-const FILTER_LEER = { arten: [], ausstattung: [], aktivitaeten: [], maxPreis: -1, minSterne: 0, unbeschrieben: false, vorgemerkt: false };
+// Ohne Wert (kein Besuch, Entfernung unbekannt, Preis unbekannt) stehen in beiden Richtungen hinten
+const OHNE_WERT = { zuletzt: (p) => !p.letzter_besuch, entfernung: (p) => p._km === null || p._km === undefined, preis: (p) => p.preis === null || p.preis === undefined };
+const ENTFERNUNG_FILTER = [[0, "alle"], [5, "bis 5 km"], [10, "bis 10 km"], [25, "bis 25 km"], [50, "bis 50 km"], [100, "bis 100 km"], [250, "bis 250 km"]];
+const FILTER_LEER = { arten: [], ausstattung: [], aktivitaeten: [], maxPreis: -1, minSterne: 0, unbeschrieben: false, vorgemerkt: false, maxKm: 0, ohneNotiz: false };
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (z) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[z]));
@@ -97,7 +100,8 @@ const MUSTER = {
 
 const app = {
   daten: null,
-  ansicht: { text: "", ...FILTER_LEER, sort: "zuletzt", ebene: "standard", darstellung: "auto", ...lesen(SPEICHER.ansicht, {}) },
+  // richtung: „auf“ = wie die Sortierung gedacht ist (z. B. neueste zuerst), „ab“ = umgekehrt; bezug: Entfernung vom Gerät oder vom Camper (nur mit HA)
+  ansicht: { text: "", ...FILTER_LEER, sort: "zuletzt", richtung: "auf", bezug: "geraet", ebene: "standard", darstellung: "auto", ...lesen(SPEICHER.ansicht, {}) },
   hier: null,
   karte: null, blatt: null,
   route: { platz: null, bearbeiten: false },
@@ -123,10 +127,12 @@ const app = {
     await this.laden();
     if (this.haFehler) this.meldung(this.haFehler, true);
     if (HA) this.haHolen(true);
+    this.camperHolen();
     const nachladen = () => {
       if (document.visibilityState !== "visible") return;
       this.laden();
       this.standortHolen();
+      this.camperHolen();
       if (HA && Date.now() - (this.haZuletzt || 0) > HA_NEU_MIN * 60000) this.haHolen(true);
     };
     document.addEventListener("visibilitychange", nachladen);
@@ -160,6 +166,7 @@ const app = {
       this.zeichnen();
       // Erst wenn es etwas zu schützen gibt: um dauerhaften Speicher bitten (manche Browser fragen nach)
       if (this.daten.plaetze.length && !this.speicherGefragt) { this.speicherGefragt = true; navigator.storage?.persist?.().catch(() => {}); }
+      this.haPlanen();
     } catch (e) {
       this.hinweis(`Die Daten konnten nicht gelesen werden: ${e.message}`, true);
     }
@@ -180,7 +187,10 @@ const app = {
   hinweisWaehlen() {
     const d = this.daten, aus = lesen(SPEICHER.hinweise, {}), ruhe = (k) => (aus[k] || 0) > Date.now();
     if (HA) {
-      if (!ha.verbunden) return this.hinweis("Die Anmeldung bei Home Assistant ist abgelaufen.", false, { text: "Verbinden", tun: () => this.haVerbindenZeigen(), ruhe: "ha-anmeldung", tage: 1 });
+      const offen = Object.values(d.offen || {}), fehler = offen.find((e) => e.fehler);
+      if (!ha.verbunden) return this.hinweis(`Die Anmeldung bei Home Assistant ist abgelaufen.${offen.length ? ` ${plural(offen.length, "Änderung ist", "Änderungen sind")} noch nicht übertragen.` : ""}`, !!offen.length, { text: "Verbinden", tun: () => this.haVerbindenZeigen(), ruhe: "ha-anmeldung", tage: 1 });
+      if (fehler) return this.hinweis(`Nicht in Home Assistant übernommen: ${fehler.fehler}`, true, { text: "Erneut", tun: () => this.haHolen(), ruhe: "ha-fehler", tage: 1 });
+      if (offen.length) return this.hinweis(`${plural(offen.length, "Änderung", "Änderungen")} noch nicht in Home Assistant.`, false, { text: "Abgleichen", tun: () => this.haHolen(), ruhe: "ha-offen", tage: 0.01 });
       return this.hinweis(null);
     }
     if (!d.plaetze.length) return this.hinweis(null);
@@ -312,8 +322,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
   // ------------------------------------------------------------ Route (#/platz/<id>[/bearbeiten])
 
   routeLesen(zeichnen = true) {
-    let m = location.hash.match(/^#\/platz\/([^/]+)(\/bearbeiten)?/);
-    if (HA && m?.[2]) { history.replaceState(null, "", `${APP_URL}#/platz/${m[1]}`); m = [m[0], m[1]]; }
+    const m = location.hash.match(/^#\/platz\/([^/]+)(\/bearbeiten)?/);
     const vorher = this.route;
     this.route = { platz: m ? decodeURIComponent(m[1]) : null, bearbeiten: !!m?.[2] };
     if (this.blatt && !this.blatt.breit) {
@@ -341,6 +350,9 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     $("#sortierung").innerHTML = Object.entries(SORTIERUNG).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join("");
     $("#sortierung").value = this.ansicht.sort;
     $("#sortierung").onchange = (e) => { this.ansicht.sort = e.target.value; this.merken(); this.zeichnen(); $("#rollen").scrollTop = 0; };
+    const richtung = () => { const ab = this.ansicht.richtung === "ab"; $("#sortrichtung").innerHTML = icon(ab ? "arrow-up" : "arrow-down"); $("#sortrichtung").setAttribute("aria-pressed", ab); };
+    richtung();
+    $("#sortrichtung").onclick = () => { this.ansicht.richtung = this.ansicht.richtung === "ab" ? "auf" : "ab"; richtung(); this.merken(); this.zeichnen(); $("#rollen").scrollTop = 0; };
     $("#suche").oninput = (e) => { this.ansicht.text = e.target.value; this.zeichnen(); this.ausschnittAnpassen(600); };
     $("#suche").onfocus = () => { if (!this.blatt.breit) this.blatt.setzen("voll"); };
     $("#suche").onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); };
@@ -396,7 +408,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
 
   filterZahl() {
     const a = this.ansicht;
-    return a.arten.length + a.ausstattung.length + a.aktivitaeten.length + (a.maxPreis >= 0) + (a.minSterne > 0) + a.unbeschrieben + !!a.vorgemerkt;
+    return a.arten.length + a.ausstattung.length + a.aktivitaeten.length + (a.maxPreis >= 0) + (a.minSterne > 0) + a.unbeschrieben + !!a.vorgemerkt + (a.maxKm > 0) + !!a.ohneNotiz;
   },
 
   chip(gruppe, wert, text, an, stil = "") {
@@ -423,7 +435,10 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       gruppe("Bewertung", [0, 2, 3, 4, 5].map((n) => this.chip("sterne", n, n ? `${icon("star")}${n === 5 ? "5" : `ab ${n}`}` : "alle", a.minSterne === n)).join("")) +
       gruppe("Ausstattung", AUSSTATTUNG.map(([k, t, s]) => this.chip("ausstattung", k, icon(s) + t, a.ausstattung.includes(k))).join("")) +
       gruppe("In der Nähe", AKTIVITAETEN.map(([k, t, s]) => this.chip("aktivitaeten", k, icon(s) + t, a.aktivitaeten.includes(k))).join("")) +
-      gruppe("Stand", this.chip("unbeschrieben", "", `${icon("pencil")}noch nicht beschrieben`, a.unbeschrieben) + this.chip("vorgemerkt", "", `${icon("map-marker-plus")}vorgemerkt, noch nicht besucht`, a.vorgemerkt)) +
+      gruppe("Entfernung", ENTFERNUNG_FILTER.map(([w, t]) => this.chip("km", w, t, a.maxKm === w)).join("") +
+        (ha.verbunden ? this.chip("bezug", "geraet", `${icon("cellphone")}von diesem Gerät`, a.bezug !== "camper") + this.chip("bezug", "camper", `${icon("rv-truck")}vom Camper`, a.bezug === "camper") : "")) +
+      (a.maxKm && !this.bezugsort() ? `<p class="grau klein">${a.bezug === "camper" ? "Der Standort des Campers ist noch nicht bekannt." : "Der Standort dieses Geräts ist nicht bekannt."} Bis dahin gilt der Entfernungsfilter nicht.</p>` : "") +
+      gruppe("Stand", this.chip("unbeschrieben", "", `${icon("pencil")}noch nicht beschrieben`, a.unbeschrieben) + this.chip("ohneNotiz", "", `${icon("note-off-outline")}ohne Notiz`, a.ohneNotiz) + this.chip("vorgemerkt", "", `${icon("map-marker-plus")}vorgemerkt, noch nicht besucht`, a.vorgemerkt)) +
       `</div><div class="f-fuss"><button class="knopf" data-gruppe="zuruecksetzen" ${this.filterZahl() ? "" : "disabled"}>Zurücksetzen</button>
         <button class="knopf haupt" data-zu>${plural(this.gefiltert().length, "Platz", "Plätze")} anzeigen</button></div>`;
     d.querySelector(".f-rollen").scrollTop = rollen;
@@ -441,6 +456,9 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     else if (gruppe === "gut") a.minSterne = a.minSterne >= 4 ? 0 : 4;
     else if (gruppe === "unbeschrieben") a.unbeschrieben = !a.unbeschrieben;
     else if (gruppe === "vorgemerkt") a.vorgemerkt = !a.vorgemerkt;
+    else if (gruppe === "ohneNotiz") a.ohneNotiz = !a.ohneNotiz;
+    else if (gruppe === "km") a.maxKm = Number(wert);
+    else if (gruppe === "bezug") { a.bezug = wert; if (wert === "camper") this.camperHolen(); }
     else if (gruppe === "zuruecksetzen") Object.assign(a, structuredClone(FILTER_LEER));
     this.merken();
     this.zeichnen();
@@ -535,7 +553,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     return `<div><div class="ueber">Plätze</div><div class="segmente" id="m-bestand">
         <button data-bestand="lokal" class="${HA ? "" : "an"}">Auf diesem Gerät</button><button data-bestand="ha" class="${HA ? "an" : ""}">Home Assistant</button></div></div>
       <div><div class="ueber">Home Assistant</div><div class="block">
-        ${HA ? zeile(`${plural(n, "Platz", "Plätze")} aus Home Assistant`, `${stand}. Nur zum Ansehen, bearbeitet wird in der Camper-App.`, `<button class="knopf flach" id="m-ha-holen" ${ha.verbunden ? "" : "disabled"}>Jetzt holen</button>`) : ""}
+        ${HA ? zeile(`${plural(n, "Platz", "Plätze")} aus Home Assistant`, `${stand}. Beschreibung und Nächte änderst du hier; Besuche, Fotos und neue Plätze vorerst in der Camper-App.`, `<button class="knopf flach" id="m-ha-holen" ${ha.verbunden ? "" : "disabled"}>Abgleichen</button>`) : ""}
         ${ha.verbunden ? zeile("Verbunden", esc(ha.adresse), `<button class="knopf flach" id="m-ha-abmelden">Abmelden</button>`)
           : zeile("Nicht angemeldet", esc(ha.adresse || ""), `<button class="knopf flach" id="m-ha-verbinden">Verbinden</button>`)}</div></div>`;
   },
@@ -544,7 +562,8 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     k("#m-ha-verbinden", () => this.haVerbindenZeigen());
     k("#m-ha-holen", async (e) => { e.currentTarget.disabled = true; await this.haHolen(); if ($("#menue").open) this.menueZeichnen(); });
     k("#m-ha-abmelden", async () => {
-      if (await this.frage({ titel: "Von Home Assistant abmelden?", text: "Die Kopie der Plätze aus Home Assistant wird von diesem Gerät gelöscht. In Home Assistant ändert sich nichts.", knopf: "Abmelden", warnung: true })) ha.abmelden();
+      const offen = Object.keys((await speicher.meta("ha-warteschlange").catch(() => null)) || {}).length;
+      if (await this.frage({ titel: "Von Home Assistant abmelden?", text: `Die Kopie der Plätze aus Home Assistant wird von diesem Gerät gelöscht. In Home Assistant ändert sich nichts.${offen ? `\n\nAchtung: ${plural(offen, "Änderung ist", "Änderungen sind")} noch nicht in Home Assistant und ${offen === 1 ? "geht" : "gehen"} verloren.` : ""}`, knopf: "Abmelden", warnung: true })) ha.abmelden();
     });
     const seg = d.querySelector("#m-bestand");
     if (seg) seg.onclick = (e) => { const b = e.target.closest("[data-bestand]"); if (b && b.dataset.bestand !== BESTAND) ha.wechseln(b.dataset.bestand); };
@@ -566,20 +585,38 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     };
     d.showModal();
   },
-  /** Stand aus HA holen und neu zeichnen. still: Fehler nur als kurze Meldung, ohne Erfolgsmeldung (Start, Zurückkehren). */
+  /**
+   * Mit HA abgleichen und neu zeichnen: holen, dann offene Änderungen schicken (ha.abgleichen). still: ohne Erfolgsmeldung
+   * (Start, Zurückkehren, automatisch nach einer Änderung).
+   */
   async haHolen(still = false) {
     if (!HA || !ha.verbunden || this.haLaeuft) return;
-    if (!navigator.onLine) { if (!still) this.meldung("Keine Verbindung – es gilt der zuletzt geholte Stand."); return; }
+    if (!navigator.onLine) { if (!still) this.meldung("Keine Verbindung – Änderungen bleiben vorgemerkt, es gilt der zuletzt geholte Stand."); return; }
     this.haLaeuft = true;
+    clearTimeout(this.haPlan);
     try {
-      const z = await ha.standHolen();
+      const offen = Object.keys(this.daten?.offen || {}).length;
+      const z = offen ? await ha.abgleichen() : await ha.standHolen();
       this.haZuletzt = Date.now();
+      this.haFehlerZeit = 0;
       await this.laden();
-      if (!still) this.meldung(z.art === "ganz" ? `${plural(z.plaetze, "Platz", "Plätze")} aus Home Assistant geholt` : z.plaetze ? `${plural(z.plaetze, "Platz", "Plätze")} geändert` : "Aktuell – nichts Neues in Home Assistant");
+      if (still) return;
+      if (offen) this.meldung(z.fehler.length ? `Nicht übernommen: ${z.fehler[0]}` : z.offen ? `${plural(z.geschickt, "Änderung", "Änderungen")} übertragen, ${z.offen} offen` : `${plural(z.geschickt, "Änderung", "Änderungen")} in Home Assistant übernommen`, !!z.fehler.length);
+      else this.meldung(z.art === "ganz" ? `${plural(z.plaetze, "Platz", "Plätze")} aus Home Assistant geholt` : z.plaetze ? `${plural(z.plaetze, "Platz", "Plätze")} geändert` : "Aktuell – nichts Neues in Home Assistant");
     } catch (e) {
+      this.haFehlerZeit = Date.now();
       this.meldung(e.message, true);
       this.hinweisWaehlen();
     } finally { this.haLaeuft = false; }
+  },
+  /** Nach einer Änderung im HA-Bestand: 5 s später abgleichen (mehrere Änderungen kurz hintereinander gehen zusammen). Nach einem
+   *  Fehler frühestens nach einer Minute wieder von selbst. */
+  haPlanen() {
+    if (!HA || !ha.verbunden || this.haLaeuft || this.formularOffen()) return;
+    const offen = Object.values(this.daten?.offen || {}).filter((e) => !e.fehler);
+    if (!offen.length || Date.now() - (this.haFehlerZeit || 0) < 60000) return;
+    clearTimeout(this.haPlan);
+    this.haPlan = setTimeout(() => this.haHolen(true), 5000);
   },
 
   /**
@@ -591,7 +628,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     const backup = HA ? null : this.daten?.backup, geaendert = !HA && this.daten?.aenderungen;
     const punkte = [
       `<b>${plural(lokal.plaetze, "Platz", "Plätze")} und ${plural(lokal.fotos, "Foto", "Fotos")}</b> auf diesem Gerät, auch der Papierkorb`,
-      ...(b.ha ? [`die Kopie aus Home Assistant (${plural(b.ha.plaetze, "Platz", "Plätze")}) und die Anmeldung dort – <b>in Home Assistant selbst ändert sich nichts</b>`] : []),
+      ...(b.ha ? [`die Kopie aus Home Assistant (${plural(b.ha.plaetze, "Platz", "Plätze")}) und die Anmeldung dort – <b>in Home Assistant selbst ändert sich nichts</b>${HA && Object.keys(this.daten?.offen || {}).length ? `; <b>${plural(Object.keys(this.daten.offen).length, "Änderung", "Änderungen")} noch nicht übertragen</b>` : ""}`] : []),
       "gespeicherte Kartenausschnitte (offline) und alle Einstellungen",
     ];
     const sicherung = !lokal.plaetze ? "" : HA ? `<p class="aufruf">${icon("information-outline")}<span>Für ein Backup deiner Plätze auf diesem Gerät zuerst unter Einstellungen → Plätze zu „Auf diesem Gerät“ wechseln.</span></p>`
@@ -1011,9 +1048,20 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
 
   // ------------------------------------------------------------ Liste
 
+  /** Bezugsort für Entfernungen: dieses Gerät oder (mit HA) der Camper → [lat, lon] oder null. */
+  bezugsort() {
+    if (this.ansicht.bezug === "camper" && ha.verbunden) return this.camper ? [this.camper.lat, this.camper.lon] : null;
+    return this.hier || null;
+  },
+  async camperHolen() {
+    if (!ha.verbunden || this.ansicht.bezug !== "camper" || !navigator.onLine) return;
+    try { this.camper = await ha.camper(); this.zeichnen(); if ($("#filter").open) this.filterZeichnen(); } catch (e) { /* bleibt beim letzten Stand */ }
+  },
+
   gefiltert() {
-    const a = this.ansicht, text = a.text.trim().toLowerCase();
-    return (this.daten?.plaetze || []).map((p) => ({ ...p, _km: this.hier ? km(this.hier[0], this.hier[1], p.lat, p.lon) : null }))
+    const a = this.ansicht, text = a.text.trim().toLowerCase(), ort = this.bezugsort();
+    const vergleich = SORTIERUNG[a.sort]?.[1] || SORTIERUNG.zuletzt[1], ohne = OHNE_WERT[a.sort] || (() => false), dreh = a.richtung === "ab" ? -1 : 1;
+    return (this.daten?.plaetze || []).map((p) => ({ ...p, _km: ort ? km(ort[0], ort[1], p.lat, p.lon) : null }))
       .filter((p) =>
         (!text || [p.name, p.land, p.art, p.notiz, preisText(p.preis), ...AKTIVITAETEN.filter(([k]) => (p.aktivitaeten || []).includes(k)).map(([, t]) => t)]
           .join(" ").toLowerCase().includes(text)) &&
@@ -1021,8 +1069,9 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         a.ausstattung.every((k) => p[k]) &&
         a.aktivitaeten.every((k) => (p.aktivitaeten || []).includes(k)) &&
         (a.maxPreis < 0 || (p.preis !== null && p.preis !== undefined && p.preis <= a.maxPreis)) &&
-        (p.bewertung || 0) >= a.minSterne && (!a.unbeschrieben || !p.gepflegt) && (!a.vorgemerkt || p.vorgemerkt))
-      .sort(SORTIERUNG[a.sort]?.[1] || SORTIERUNG.zuletzt[1]);
+        (p.bewertung || 0) >= a.minSterne && (!a.unbeschrieben || !p.gepflegt) && (!a.vorgemerkt || p.vorgemerkt) &&
+        (!a.ohneNotiz || !(p.notiz || "").trim()) && (!a.maxKm || p._km === null || p._km <= a.maxKm))
+      .sort((x, y) => ohne(x) - ohne(y) || dreh * vergleich(x, y));
   },
 
   zeichnen() {
@@ -1083,7 +1132,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     return `<a class="platz ${jetzt ? "jetzt" : ""}" href="${platzLink(p.id)}" data-id="${esc(p.id)}" style="${artFarbe(p.art)}">
       <div class="bild">${p.titelbild ? `<img data-medium="${esc(p.titelbild)}" alt="" loading="lazy">` : icon(artName(p.art))}</div>
       <div class="text">
-        <div class="name"><span>${esc(p.name)}</span>${hier && !jetzt ? `<span class="etikett hier">Hier</span>` : p.gepflegt ? "" : `<span class="etikett">Offen</span>`}</div>
+        <div class="name"><span>${esc(p.name)}</span>${this.daten?.offen?.[p.id] ? `<span class="etikett offen-ha">nicht in HA</span>` : hier && !jetzt ? `<span class="etikett hier">Hier</span>` : p.gepflegt ? "" : `<span class="etikett">Offen</span>`}</div>
         <div class="zeile1">${p.art ? `<span class="art">${icon(artName(p.art))}${esc(p.art)}</span>` : ""}${preis ? `<span class="${p.preis === 0 ? "frei" : ""}">${preis}</span>` : ""}${p.bewertung ? `<span class="note">${icon("star")}${p.bewertung}</span>` : ""}</div>
         <div class="zeile2">${jetzt ? "Du bist gerade hier" : teile.join(" · ")}${p.land && p.land !== "DE" ? ` · ${esc(p.land)}` : ""}</div>
       </div>

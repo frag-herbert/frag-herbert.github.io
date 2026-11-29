@@ -51,7 +51,10 @@ def exif_jpeg(roh, lat, lon, zeit):
 
 def lauf(p, name, motor, optionen):
     b = getattr(p, motor).launch()
-    c = b.new_context(**optionen, accept_downloads=True, locale="de-DE", timezone_id="Europe/Berlin")
+    # RUHIG=1: ohne Animationen (prefers-reduced-motion). Nötig, wenn der Bildschirm des Macs aus/gesperrt ist: dann drosselt macOS
+    # die Bildwiederholung, die Fenster-Animationen in WebKit enden nicht, und Klicks warten endlos
+    c = b.new_context(**optionen, accept_downloads=True, locale="de-DE", timezone_id="Europe/Berlin",
+                      reduced_motion="reduce" if os.environ.get("RUHIG") else "no-preference")
     c.grant_permissions(["geolocation"])
     c.set_geolocation({"latitude": 47.6553, "longitude": 11.3610, "accuracy": 12})
     g = c.new_page()
@@ -73,7 +76,7 @@ def lauf(p, name, motor, optionen):
         try:
             info, ok = fn() or "", True
         except Exception as e:  # noqa: BLE001
-            info, ok = str(e).split("\n")[0][:220], False
+            info, ok = (str(e) if os.environ.get("VOLL") else str(e).split("\n")[0])[:2000 if os.environ.get("VOLL") else 220], False
         alle.append(ok)
         print(("OK   " if ok else "FEHL ") + f"[{name}] {titel} {info}", flush=True)
         if not ok:
@@ -87,7 +90,7 @@ def lauf(p, name, motor, optionen):
     mobil = optionen.get("is_mobile", False)
     ueberlauf = lambda: js("[...document.querySelectorAll('#blatt, dialog[open]')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.id)")
     offen = lambda pfad: (js(f"location.hash = {json.dumps(pfad)}"), g.wait_for_timeout(500))
-    daten = lambda: js("import('./speicher.js?v=13').then(m => m.speicher.alles())")
+    daten = lambda: js("import('./speicher.js?v=14').then(m => m.speicher.alles())")
 
     def start():
         g.goto(URL)
@@ -99,7 +102,7 @@ def lauf(p, name, motor, optionen):
     schritt("Start leer", start)
 
     def rechnen():
-        r = js("""async () => { const m = await import('./plaetze.js?v=13'); const k = (t) => { const x = m.koordinatenLesen(t); return x && [x.lat.toFixed(4), x.lon.toFixed(4)].join(); };
+        r = js("""async () => { const m = await import('./plaetze.js?v=14'); const k = (t) => { const x = m.koordinatenLesen(t); return x && [x.lat.toFixed(4), x.lon.toFixed(4)].join(); };
           const n = (a, b, j) => m.kalendernaechte({ ankunft: a, abfahrt: b, naechte: {} }, j && new Date(j)).length;
           return { k: ['47.6553, 11.3610', '47,6553 11,3610', 'https://www.google.com/maps/place/X/@47.1,11.1,15z/data=!3d47.6553!4d11.3610', 'https://www.google.com/maps/search/?api=1&query=47.6553%2C11.3610',
             'https://maps.apple.com/?ll=47.6553,11.3610&q=Hier', 'https://www.openstreetmap.org/?mlat=47.6553&mlon=11.3610#map=15/47.6/11.3', 'geo:47.6553,11.3610', `47°39'19.1"N 11°21'39.6"E`, '33.8568 S, 151.2153 E'].map(k),
@@ -290,7 +293,7 @@ def lauf(p, name, motor, optionen):
         n = z.namelist()
         muss("daten.json" in n and len([x for x in n if x.startswith("fotos/")]) == 1, n)
         g.wait_for_timeout(500)
-        muss(js("import('./speicher.js?v=13').then(m => m.speicher.meta('aenderungen'))") == 0, "Zähler")
+        muss(js("import('./speicher.js?v=14').then(m => m.speicher.meta('aenderungen'))") == 0, "Zähler")
         return f"{os.path.getsize(zipdatei) // 1024} KB"
     schritt("Backup erstellen (mit Python gegengeprüft)", backup)
 
@@ -325,7 +328,7 @@ def lauf(p, name, motor, optionen):
 
     def zusammen():
         # Nach dem Backup ändern: die jüngere Änderung muss bleiben, der gelöschte Besuch auch
-        js("""async () => { const m = await import('./daten.js?v=13'), s = await import('./speicher.js?v=13'); const p = (await s.speicher.alles()).plaetze.find(x => x.name === 'Limoneto'); await m.quelle.feld(p.id, { name: 'Limoneto neu' }); }""")
+        js("""async () => { const m = await import('./daten.js?v=14'), s = await import('./speicher.js?v=14'); const p = (await s.speicher.alles()).plaetze.find(x => x.name === 'Limoneto'); await m.quelle.feld(p.id, { name: 'Limoneto neu' }); }""")
         einspielen(zipdatei, "dazu")
         d = daten()
         muss(len(d["plaetze"]) == 2 and len(d["fotos"]) == 1, (len(d["plaetze"]), len(d["fotos"])))
@@ -347,11 +350,11 @@ def lauf(p, name, motor, optionen):
         fid = next(f["id"] for f in d0["fotos"] if f["platz"] == lim["id"])
         hat = lambda d, pid=None, f=None: (any(x["id"] == pid for x in d["plaetze"]) if pid else any(x["id"] == f for x in d["fotos"]))
         # Foto löschen wie in der Galerie, Platz endgültig entfernen wie nach 30 Tagen Papierkorb
-        js(f"""async () => {{ const m = await import('./daten.js?v=13'), s = await import('./speicher.js?v=13');
+        js(f"""async () => {{ const m = await import('./daten.js?v=14'), s = await import('./speicher.js?v=14');
           await m.quelle.fotoEntfernen('{fid}');
           await s.speicher.platzAendern('{see["id"]}', (p) => {{ p.geloescht = new Date(Date.now() - 40 * 864e5).toISOString(); }});
           await m.quelle.daten(); }}""")
-        v = js("import('./speicher.js?v=13').then(m => m.speicher.vermerke())")
+        v = js("import('./speicher.js?v=14').then(m => m.speicher.vermerke())")
         muss(see["id"] in v["plaetze"] and fid in v["fotos"], v)
         # Altes Backup zusammenführen: beides kommt nicht zurück
         t = einspielen(zipdatei, "dazu")
@@ -359,7 +362,7 @@ def lauf(p, name, motor, optionen):
         muss(not hat(d, see["id"]) and not hat(d, f=fid), (len(d["plaetze"]), len(d["fotos"])))
         muss("endgültig entfernt" in t and "nicht zurückholen" in t, t)  # nur Gelöschtes im alten Backup: nichts zu übernehmen
         # Neues Backup trägt die Vermerke
-        roh = js("async () => { const b = await import('./backup.js?v=13'); const r = await b.backupErstellen('test'); return [...new Uint8Array(await r.dateien[0].arrayBuffer())]; }")
+        roh = js("async () => { const b = await import('./backup.js?v=14'); const r = await b.backupErstellen('test'); return [...new Uint8Array(await r.dateien[0].arrayBuffer())]; }")
         neu = f"{AUS}/{name}-vermerke.zip"
         open(neu, "wb").write(bytes(roh))
         dj = json.loads(zipfile.ZipFile(neu).read("daten.json"))
@@ -368,7 +371,7 @@ def lauf(p, name, motor, optionen):
         # Anderes Gerät mit altem Stand, dort Seeufer nachträglich geändert: der Platz bleibt, das Foto geht
         einspielen(zipdatei, "ersetzen")
         muss(hat(daten(), see["id"]) and hat(daten(), f=fid), "Altstand nicht hergestellt")
-        js(f"import('./daten.js?v=13').then(m => m.quelle.feld('{see['id']}', {{ name: 'Seeufer geändert' }}))")
+        js(f"import('./daten.js?v=14').then(m => m.quelle.feld('{see['id']}', {{ name: 'Seeufer geändert' }}))")
         t = einspielen(neu, "dazu")
         d = daten()
         muss(hat(d, see["id"]) and not hat(d, f=fid), (hat(d, see["id"]), hat(d, f=fid)))
@@ -383,7 +386,7 @@ def lauf(p, name, motor, optionen):
 
     def vorschau():
         lim0 = next(x for x in daten()["plaetze"] if x["name"] == "Limoneto")
-        js(f"import('./daten.js?v=13').then(m => m.quelle.feld('{lim0['id']}', {{ notiz: 'Notiz hier' }}))")
+        js(f"import('./daten.js?v=14').then(m => m.quelle.feld('{lim0['id']}', {{ notiz: 'Notiz hier' }}))")
         d0 = daten()
         lim = next(x for x in d0["plaetze"] if x["name"] == "Limoneto")
         see = next(x for x in d0["plaetze"] if x["name"].startswith("Seeufer"))
@@ -430,7 +433,7 @@ def lauf(p, name, motor, optionen):
     def export():
         d0 = daten()
         lim = next(x for x in d0["plaetze"] if x["name"] == "Limoneto")
-        zaehler = lambda: js("import('./speicher.js?v=13').then(m => m.speicher.meta('aenderungen'))")
+        zaehler = lambda: js("import('./speicher.js?v=14').then(m => m.speicher.meta('aenderungen'))")
         vorher = zaehler()
         # Einzeln gewählt, ohne Fotos: nur dieser Platz, keine Vermerke „entfernt“, zählt nicht als Backup
         exportOeffnen()
@@ -464,9 +467,9 @@ def lauf(p, name, motor, optionen):
         muss(any("<b>" in (o.findtext("{http://www.opengis.net/kml/2.2}name") or "") for o in orte), "Sonderzeichen im Namen verloren")
         # Teile: zweites Foto, Grenze 1 Byte → je Foto ein Teil, jeder Teil mit allen Plätzen
         fid = js(f"""async () => {{ const c = document.createElement('canvas'); c.width = 400; c.height = 300; c.getContext('2d').fillRect(0, 0, 400, 300);
-          const b = await new Promise(o => c.toBlob(o, 'image/jpeg')); const m = await import('./daten.js?v=13');
+          const b = await new Promise(o => c.toBlob(o, 'image/jpeg')); const m = await import('./daten.js?v=14');
           return m.quelle.fotoAnlegen('{lim["id"]}', new File([b], 'zwei.jpg', {{ type: 'image/jpeg' }})); }}""")
-        teile = js("""async () => { const b = await import('./backup.js?v=13'); const r = await b.backupErstellen('test', { teilMax: 1 });
+        teile = js("""async () => { const b = await import('./backup.js?v=14'); const r = await b.backupErstellen('test', { teilMax: 1 });
           return Promise.all(r.dateien.map(async d => [d.name, [...new Uint8Array(await d.arrayBuffer())]])); }""")
         muss(len(teile) == len(daten()["fotos"]) >= 2, len(teile))
         for i, (n, roh) in enumerate(teile):
@@ -475,7 +478,7 @@ def lauf(p, name, motor, optionen):
             dt = json.loads(zt.read("daten.json"))
             muss(f"teil-{i + 1}-von-{len(teile)}" in n and dt["teil"] == i + 1 and len(dt["plaetze"]) == len(d0["plaetze"])
                  and len([x for x in zt.namelist() if x.startswith("fotos/")]) == 1, (n, dt.get("teil")))
-        js(f"import('./daten.js?v=13').then(m => m.quelle.fotoEntfernen('{fid}', {{ vermerken: false }}))")
+        js(f"import('./daten.js?v=14').then(m => m.quelle.fotoEntfernen('{fid}', {{ vermerken: false }}))")
         muss(len(daten()["fotos"]) == len(d0["fotos"]), "Zusatzfoto nicht entfernt")
         return f"{len(teile)} Teile"
     schritt("Export: Auswahl ohne Fotos, KML, Teile", export)
@@ -680,7 +683,7 @@ def lauf(p, name, motor, optionen):
         muss(sorted(b["ankunft"] for b in x["besuche"]) == ["2025-02-03T12:00", "2025-02-05T12:00"], x["besuche"])
         muss(sorted(f["aufnahme"] for f in d["fotos"] if f["platz"] == x["id"])[1] == "2025-02-03T18:00:00", d["fotos"])
         # Gespeicherte Fotos tragen kein EXIF (GPS) mehr
-        muss(not js("""async () => { const s = await import('./speicher.js?v=13'); for (const f of (await s.speicher.alles()).fotos) { const b = new Uint8Array(await (await s.speicher.bild(f.id + '|g')).arrayBuffer()); for (let i = 0; i < Math.min(b.length, 4000); i++) if (b[i] === 0x45 && b[i+1] === 0x78 && b[i+2] === 0x69 && b[i+3] === 0x66 && f.breite === 900 && b[i+6] === 0x49 ) return true; } return false; }"""), "GPS noch im Foto")
+        muss(not js("""async () => { const s = await import('./speicher.js?v=14'); for (const f of (await s.speicher.alles()).fotos) { const b = new Uint8Array(await (await s.speicher.bild(f.id + '|g')).arrayBuffer()); for (let i = 0; i < Math.min(b.length, 4000); i++) if (b[i] === 0x45 && b[i+1] === 0x78 && b[i+2] === 0x69 && b[i+3] === 0x66 && f.breite === 900 && b[i+6] === 0x49 ) return true; } return false; }"""), "GPS noch im Foto")
         g.click("#i-rueck")
         g.wait_for_selector("#import", state="hidden")
         n = daten()
@@ -703,7 +706,7 @@ def lauf(p, name, motor, optionen):
     schritt("Papierkorb", papierkorb)
 
     def abfahrt():
-        js("""import('./daten.js?v=13').then(async (m) => { const p = (await (await import('./speicher.js?v=13')).speicher.alles()).plaetze.find(x => x.name === 'Limoneto'); await m.quelle.besuchAnlegen(p.id, { ankunft: '2026-11-01T18:00' }); })""")
+        js("""import('./daten.js?v=14').then(async (m) => { const p = (await (await import('./speicher.js?v=14')).speicher.alles()).plaetze.find(x => x.name === 'Limoneto'); await m.quelle.besuchAnlegen(p.id, { ankunft: '2026-11-01T18:00' }); })""")
         g.reload()
         g.wait_for_selector("#hinweis [data-tun]")
         muss("Abfahrt ist noch offen" in g.inner_text("#hinweis"), g.inner_text("#hinweis"))
@@ -783,14 +786,14 @@ def lauf(p, name, motor, optionen):
         warte("document.documentElement.classList.contains('nurlesen') && document.querySelectorAll('#liste .platz').length === 2")
         muss("code=" not in g.url, g.url)
         muss(not g.is_visible("#hierknopf"), "Neu-Knopf sichtbar")
-        p = js("import('./daten.js?v=13').then(m => m.quelle.daten()).then(d => d.plaetze.find(p => p.id === '2026-08-01T18:00'))")
+        p = js("import('./daten.js?v=14').then(m => m.quelle.daten()).then(d => d.plaetze.find(p => p.id === '2026-08-01T18:00'))")
         muss((p["naechte"], p["geparkt"], p["fotos"]) == (2, 1, 1), (p["naechte"], p["geparkt"], p["fotos"]))
         offen("#/platz/" + "2026-08-01T18%3A00")
         warte("[...document.querySelectorAll('#detail .foto img')].some(i => i.naturalWidth > 0)")
-        muss(not js("[...document.querySelectorAll('#detail a[href$=\"/bearbeiten\"], #detail [data-besuch-neu]')].some(e => e.offsetParent)"), "Bearbeiten sichtbar")
-        offen("#/platz/" + "2026-08-01T18%3A00/bearbeiten")
-        muss(not js("location.hash.endsWith('/bearbeiten')"), "Bearbeiten erreichbar")
-        fehler = js("import('./daten.js?v=13').then(m => m.quelle.anlegen({ lat: 1, lon: 1 })).then(() => 'geschrieben', e => e.message)")
+        # Stufe 2a: Beschreibung bearbeitbar, Besuche (noch) nicht
+        muss(js("[...document.querySelectorAll('#detail a[href$=\"/bearbeiten\"]')].some(e => e.offsetParent)"), "Bearbeiten fehlt")
+        muss(not js("[...document.querySelectorAll('#detail [data-besuch-neu], #detail [data-besuch-bearbeiten]')].some(e => e.offsetParent)"), "Besuch bearbeitbar")
+        fehler = js("import('./daten.js?v=14').then(m => m.quelle.anlegen({ lat: 1, lon: 1 })).then(() => 'geschrieben', e => e.message)")
         muss("Camper-App" in fehler, fehler)
         # Stufe 1½: zweites Holen fragt nur nach Änderungen seit Stand 7 (Platz umbenannt, „Pass“ endgültig entfernt)
         js("document.querySelector('[data-menue]').click()")
@@ -804,10 +807,42 @@ def lauf(p, name, motor, optionen):
         soll = tuple(int(x) for x in re.findall(r"\d+", r[4])[:3])
         muss(all(abs(a - b) <= 8 for a, b in zip(farbe, soll)), f"Meldung verdeckt: Pixel {farbe}, Meldung {soll}")
         js("document.querySelector('#menue').close()")
-        p2 = js("import('./daten.js?v=13').then(m => m.quelle.daten()).then(d => d.plaetze[0])")
+        p2 = js("import('./daten.js?v=14').then(m => m.quelle.daten()).then(d => d.plaetze[0])")
         muss(p2["name"] == "Am Weiher (neu)" and p2["fotos"] == 1 and p2["zeiten"]["name"] == "2026-11-28T12:00:00+01:00", (p2["name"], p2["fotos"], p2["zeiten"]["name"]))
         protokoll = open(f"{AUS}/ha-attrappe.json.log").read().split("\n")
         muss("stand aenderungen seit=7" in protokoll, protokoll)
+
+        # Stufe 2a: Notiz ändern und eine Nacht von Hand → Warteschlange → Änderungssatz an HA
+        offen("#/platz/" + "2026-08-01T18%3A00/bearbeiten")
+        g.wait_for_selector("#speichern")
+        muss(not g.is_visible("#loeschen"), "Löschen im HA-Bestand sichtbar")
+        g.fill('textarea[name="notiz"]', "Aus Frag Herbert geändert")
+        g.click("#speichern")
+        warte("document.querySelector('.etikett.offen-ha')")
+        js("import('./daten.js?v=14').then(m => m.quelle.nachtSetzen('2026-08-01T18:00', '2026-08-01T18:00', '2026-08-02', 'im'))")
+        js("document.querySelector('[data-menue]').click()")
+        g.wait_for_selector("#m-ha-holen")
+        g.click("#m-ha-holen")
+        warte("!document.querySelector('.etikett.offen-ha') && document.querySelector('#meldung:not([hidden])')")
+        muss("übernommen" in g.inner_text("#meldung"), g.inner_text("#meldung"))
+        js("document.querySelector('#menue').close()")
+        saetze = [json.loads(z[12:]) for z in open(f"{AUS}/ha-attrappe.json.log").read().split("\n") if z.startswith("aenderungen ")]
+        muss(saetze, "kein Änderungssatz")
+        ziel = saetze[-1]["plaetze"][0]
+        muss(ziel["id"] == "2026-08-01T18:00" and ziel["platz"]["notiz"] == "Aus Frag Herbert geändert" and saetze[-1]["vorgang"], ziel)
+        muss(ziel["platz"]["besuche"][0]["naechte"] == {"2026-08-02": "im", "2026-08-03": "im"}, ziel["platz"]["besuche"][0]["naechte"])
+        muss(not js("import('./speicher.js?v=14').then(m => m.speicher.meta('ha-warteschlange')).then(w => Object.keys(w || {}).length)"), "Warteschlange nicht leer")
+
+        # Entfernung vom Camper (nur mit HA): Gerät ~27 km entfernt, Camper steht am Platz
+        js("document.querySelector('#filterknopf').click()")
+        g.wait_for_selector("#filter[open]")
+        g.click('#filter [data-gruppe="km"][data-wert="10"]')
+        warte("document.querySelectorAll('#liste .platz').length === 0")
+        g.click('#filter [data-gruppe="bezug"][data-wert="camper"]')
+        warte("document.querySelectorAll('#liste .platz').length === 1")
+        g.click('#filter [data-gruppe="bezug"][data-wert="geraet"]')
+        g.click('#filter [data-gruppe="km"][data-wert="0"]')
+        g.click("#filter .f-fuss [data-zu]")
         g.wait_for_timeout(400)
         bild("14-ha")
         js("document.querySelector('[data-menue]').click()")
@@ -841,7 +876,7 @@ def lauf(p, name, motor, optionen):
             h.wait_for_selector("#liste .platz")
             vorher = h.locator("#liste .platz").count()
             g.bring_to_front()
-            js("import('./daten.js?v=13').then(m => m.quelle.anlegen({ lat: 52, lon: 10 }))")
+            js("import('./daten.js?v=14').then(m => m.quelle.anlegen({ lat: 52, lon: 10 }))")
             for _ in range(40):
                 if h.locator("#liste .platz").count() == vorher + 1:
                     break
@@ -849,6 +884,38 @@ def lauf(p, name, motor, optionen):
             muss(h.locator("#liste .platz").count() == vorher + 1, "nicht nachgezogen")
             h.close()
         schritt("Zweites Fenster zieht nach", zweites_fenster)
+
+    def sortieren_filtern():
+        """Sortierung in beide Richtungen, Entfernung vom Gerät, ohne Notiz."""
+        # Chromium: der Schritt davor legt einen Platz an der App vorbei an (direkt in der Datenbank) und lässt die Detailansicht offen
+        offen("#/")
+        g.reload()
+        g.wait_for_selector("#liste .platz")
+        namen = lambda: js("[...document.querySelectorAll('#liste .platz .name > span:first-child')].map(e => e.textContent)")
+        alle = len(namen())
+        js("document.querySelector('#filterknopf').click()")
+        g.wait_for_selector("#filter[open]")
+        g.click('#filter [data-gruppe="km"][data-wert="250"]')  # mit Filter heftet die App „Hier“ nicht oben an
+        g.click("#filter .f-fuss [data-zu]")
+        g.select_option("#sortierung", "name")
+        vor = namen()
+        g.click("#sortrichtung")
+        muss(namen() == vor[::-1] and len(vor) > 1, (vor, namen()))
+        g.click("#sortrichtung")
+        g.select_option("#sortierung", "zuletzt")
+        js("document.querySelector('#filterknopf').click()")
+        g.wait_for_selector("#filter[open]")
+        g.click('#filter [data-gruppe="km"][data-wert="25"]')
+        nah = len(namen())
+        muss(0 < nah < alle, (nah, alle))
+        g.click('#filter [data-gruppe="km"][data-wert="0"]')
+        g.click('#filter [data-gruppe="ohneNotiz"]')
+        ohne = js("import('./daten.js?v=14').then(m => m.quelle.daten()).then(d => d.plaetze.filter(p => !(p.notiz || '').trim()).length)")
+        muss(len(namen()) == ohne, (len(namen()), ohne))
+        g.click('#filter [data-gruppe="ohneNotiz"]')
+        g.click("#filter .f-fuss [data-zu]")
+        muss(len(namen()) == alle, "Filter nicht zurück")
+    schritt("Sortieren in beide Richtungen, Entfernung, ohne Notiz", sortieren_filtern)
 
     def alles_loeschen():
         """Zwei Schritte: erst Übersicht mit Zahlen, dann nur mit eingetipptem LÖSCHEN; danach leer wie neu."""
@@ -878,11 +945,12 @@ def lauf(p, name, motor, optionen):
         g.click(knopf)
         g.wait_for_selector(".willkommen")
         warte("localStorage.length === 0 || [...Array(localStorage.length).keys()].every(i => !localStorage.key(i).startsWith('herbert-ha'))")
-        rest = js("import('./speicher.js?v=13').then(m => m.speicher.bestaende())")
+        rest = js("import('./speicher.js?v=14').then(m => m.speicher.bestaende())")
         muss(not (rest["lokal"] or {}).get("plaetze") and not rest["ha"], rest)
         if motor == "chromium":
             muss(not js("caches.open('herbert-karte').then(c => c.match('https://tiles.openfreemap.org/merker')).then(Boolean)"), "Karten noch da")
     schritt("Alle Daten löschen (mit Bestätigung)", alles_loeschen)
+
 
     erlaubt = ("ERR_INTERNET_DISCONNECTED", "ERR_FAILED", "net::")
     schlimm = [m for m in meldungen if not any(e in m for e in erlaubt)]
@@ -893,14 +961,15 @@ def lauf(p, name, motor, optionen):
 # HA-Attrappe: zwei Plätze; Besuch mit Nächten aus Messung (naechte_auto) und einer Handkorrektur (naechte) → 2 Nächte, 1× geparkt
 subprocess.run(["sips", "-s", "format", "jpeg", os.path.join(HIER, "..", "icon-192.png"), "--out", f"{AUS}/ha-foto.jpg"], capture_output=True, check=True)
 json.dump({"bild": f"{AUS}/ha-foto.jpg", "stand": {"format": "frag-herbert", "fassung": 1, "quelle": "ha", "gelesen": "2026-11-28T12:00:00+01:00",
-    "plaetze": [{"id": "2026-08-01T18:00", "name": "Am Weiher", "land": "DE", "lat": 47.9, "lon": 11.4, "art": "Natur", "gepflegt": True, "titelfoto": "ha_eins",
+    "plaetze": [{"id": "2026-08-01T18:00", "angelegt": "2026-08-01T18:00:00+02:00", "name": "Am Weiher", "land": "DE", "lat": 47.9, "lon": 11.4, "art": "Natur", "gepflegt": True, "titelfoto": "ha_eins",
                  "besuche": [{"id": "2026-08-01T18:00", "ankunft": "2026-08-01T18:00:00+02:00", "abfahrt": "2026-08-04T10:00:00+02:00",
                               "naechte": {"2026-08-03": "im"}, "naechte_auto": {"2026-08-01": "im", "2026-08-02": "aussen", "2026-08-03": "aussen"}}]},
-                {"id": "2026-09-10T12:00", "name": "Pass", "land": "AT", "lat": 47.2, "lon": 12.1, "besuche": [{"id": "2026-09-10T12:00", "ankunft": "2026-09-10T12:00:00+02:00", "abfahrt": "2026-09-10T15:00:00+02:00"}]}],
+                {"id": "2026-09-10T12:00", "angelegt": "2026-09-10T12:00:00+02:00", "name": "Pass", "land": "AT", "lat": 47.2, "lon": 12.1, "besuche": [{"id": "2026-09-10T12:00", "ankunft": "2026-09-10T12:00:00+02:00", "abfahrt": "2026-09-10T15:00:00+02:00"}]}],
     "fotos": [{"id": "ha_eins", "platz": "2026-08-01T18:00", "aufnahme": "2026-08-02T09:00:00+02:00", "breite": 192, "hoehe": 192}],
     "kennung": "k1", "stand": 7, "art": "ganz", "entfernt": []},
+  "camper": {"lat": 47.9001, "lon": 11.4001, "zeit": "2026-11-28T11:00:00+01:00"},
   "aenderungen": {"format": "frag-herbert", "fassung": 1, "quelle": "ha", "gelesen": "2026-11-28T12:05:00+01:00", "kennung": "k1", "stand": 9, "art": "aenderungen",
-    "plaetze": [{"id": "2026-08-01T18:00", "name": "Am Weiher (neu)", "land": "DE", "lat": 47.9, "lon": 11.4, "art": "Natur", "gepflegt": True, "titelfoto": "ha_eins",
+    "plaetze": [{"id": "2026-08-01T18:00", "angelegt": "2026-08-01T18:00:00+02:00", "name": "Am Weiher (neu)", "land": "DE", "lat": 47.9, "lon": 11.4, "art": "Natur", "gepflegt": True, "titelfoto": "ha_eins",
                  "zeiten": {"name": "2026-11-28T12:00:00+01:00"},
                  "besuche": [{"id": "2026-08-01T18:00", "ankunft": "2026-08-01T18:00:00+02:00", "abfahrt": "2026-08-04T10:00:00+02:00",
                               "naechte": {"2026-08-03": "im"}, "naechte_auto": {"2026-08-01": "im", "2026-08-02": "aussen", "2026-08-03": "aussen"}}]}],

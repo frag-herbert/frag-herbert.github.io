@@ -2,9 +2,9 @@
  * Datenschicht: liest und schreibt die lokale Datenbank (speicher.js) und liefert der Oberfläche fertige Plätze (plaetze.js).
  * Im Bestand „ha“ (Kopie aus Home Assistant, nur lesen) kommen fehlende Bilder bei Bedarf aus HA (ha.js).
  */
-import { speicher, BESTAND } from "./speicher.js?v=13";
-import { ha } from "./ha.js?v=13";
-import { aufbereiten, neuerBesuch, neuerPlatz, neueId, platzBei, setzen, jetztIso, lokal, PAPIERKORB_TAGE } from "./plaetze.js?v=13";
+import { speicher, BESTAND } from "./speicher.js?v=14";
+import { ha } from "./ha.js?v=14";
+import { aufbereiten, neuerBesuch, neuerPlatz, neueId, platzBei, setzen, jetztIso, lokal, PAPIERKORB_TAGE } from "./plaetze.js?v=14";
 
 export const APP_URL = new URL("./", location.href).href.split(/[?#]/)[0];
 export const SPEICHER = { ansicht: "herbert-ansicht", hinweise: "herbert-hinweise" };
@@ -23,7 +23,7 @@ export const quelle = {
     if (BESTAND === "lokal") for (const p of plaetze) if (p.geloescht && p.geloescht < grenze) await speicher.platzEntfernen(p.id, true);
     const da = plaetze.filter((p) => !p.geloescht).map((p) => aufbereiten(p, fotos));
     const korb = plaetze.filter((p) => p.geloescht && p.geloescht >= grenze).sort((a, b) => b.geloescht.localeCompare(a.geloescht)).map((p) => ({ id: p.id, name: p.name || "Ohne Namen", geloescht: p.geloescht }));
-    if (BESTAND === "ha") return { plaetze: da, papierkorb: [], ha: true, gelesen: await speicher.meta("ha-gelesen"), aenderungen: 0 };
+    if (BESTAND === "ha") return { plaetze: da, papierkorb: [], ha: true, gelesen: await speicher.meta("ha-gelesen"), aenderungen: 0, offen: (await speicher.meta("ha-warteschlange")) || {} };
     return { plaetze: da, papierkorb: korb, backup: await speicher.meta("backup"), aenderungen: (await speicher.meta("aenderungen")) || 0 };
   },
 
@@ -33,7 +33,8 @@ export const quelle = {
     await speicher.platzAnlegen(p);
     return p.id;
   },
-  speichern: (id, werte) => speicher.platzAendern(id, (p) => setzen(p, { ...werte, gepflegt: true })),
+  // { ha: true }: auch im HA-Bestand erlaubt, kommt in die Warteschlange (Stufe 2a: Felder und Nächte)
+  speichern: (id, werte) => speicher.platzAendern(id, (p) => setzen(p, { ...werte, gepflegt: true }), { ha: true }),
   feld: (id, werte) => speicher.platzAendern(id, (p) => setzen(p, werte)),
   loeschen: (id) => speicher.platzAendern(id, (p) => setzen(p, { geloescht: jetztIso() })),
   wiederherstellen: (id) => speicher.platzAendern(id, (p) => setzen(p, { geloescht: null })),
@@ -61,12 +62,13 @@ export const quelle = {
     if (!b) throw new Error("Besuch nicht gefunden");
     Object.assign(b, werte, { t: jetztIso() });
   }),
+  /** Handangabe nur, wo sie vom automatischen Wert abweicht (aus HA: naechte_auto, sonst „im“); gleich → zurück auf automatisch. */
   nachtSetzen: (id, besuch, nacht, art) => speicher.platzAendern(id, (p) => {
     const b = p.besuche.find((x) => x.id === besuch);
     if (!b) throw new Error("Besuch nicht gefunden");
-    if (art === "aussen") b.naechte[nacht] = "aussen"; else delete b.naechte[nacht];
+    if (art === (b.naechte_auto?.[nacht] || "im")) delete b.naechte[nacht]; else b.naechte[nacht] = art;
     b.t = jetztIso();
-  }),
+  }, { ha: true }),
 
   // ------------------------------------------------------------ Fotos
   /** ohneZeit: ohne EXIF-Zeit bleibt die Aufnahmezeit leer (Bilder aus Importen), sonst Dateidatum. */

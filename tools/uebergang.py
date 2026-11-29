@@ -73,8 +73,12 @@ with sync_playwright() as p:
     def warte(ausdruck, sek=30):
         ende = time.time() + sek
         while time.time() < ende:
-            if js(f"async () => !!({ausdruck})"):
-                return
+            try:
+                if js(f"async () => !!({ausdruck})"):
+                    return
+            except Exception as e:  # noqa: BLE001 – die App lädt nach dem Update selbst neu
+                if "context was destroyed" not in str(e) and "navigation" not in str(e):
+                    raise
             g.wait_for_timeout(200)
         raise AssertionError("wartete vergeblich auf " + ausdruck[:120])
 
@@ -116,7 +120,8 @@ with sync_playwright() as p:
             # Wie beim Tester: App öffnen, der Service Worker holt die neue Version und lädt die Seite neu
             g.reload()
             cache = re.search(r'VERSION = "(herbert-app-\d+)"', open(os.path.join(WURZEL, "sw.js"), encoding="utf-8").read()).group(1)
-            warte(f"(await caches.keys()).includes('{cache}')")
+            # Der Cache entsteht schon zu Beginn der Installation: warten, bis der neue Service Worker fertig und aktiv ist
+            warte(f"(await caches.keys()).includes('{cache}') && (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated' && !(await navigator.serviceWorker.getRegistration()).installing && !(await navigator.serviceWorker.getRegistration()).waiting", 60)
             g.wait_for_timeout(1500)
             g.reload()
             g.wait_for_selector("#liste .platz")

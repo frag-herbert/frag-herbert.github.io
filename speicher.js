@@ -11,11 +11,13 @@
  */
 /*
  * Zwei Bestände in getrennten Datenbanken (KONZEPT-WEBAPP.md 12.2.1): „lokal“ (Vorgabe) und „ha“ = Kopie des Stands aus Home Assistant.
- * Der HA-Bestand ist in Stufe 1 nur zum Lesen: schreibend() lehnt ab, nur haUebernehmen() und bildMerken() schreiben dort.
+ * Im HA-Bestand darf nur geändert werden, was nach HA zurück kann (Stufe 2a: Felder und Nächte über platzAendern(…, { ha: true }));
+ * jede solche Änderung kommt in die Warteschlange (meta „ha-warteschlange“, je Platz { basis, seit, felder, naechte, fehler }).
+ * Sonst schreiben dort nur haUebernehmen(), haZusammengefuehrt(), haBestaetigt() und bildMerken().
  * Gewählt wird vor dem Laden (localStorage); umschalten = Seite neu laden.
  */
 export const BESTAND = (() => { try { return localStorage.getItem("herbert-bestand") === "ha" ? "ha" : "lokal"; } catch (e) { return "lokal"; } })();
-export const NUR_LESEN = "Die Plätze aus Home Assistant werden in der Camper-App bearbeitet.";
+export const NUR_LESEN = "Das geht bei Plätzen aus Home Assistant noch nicht – bitte in der Camper-App.";
 const NAME = BESTAND === "ha" ? "frag-herbert-ha" : "frag-herbert", FASSUNG = 1;
 const kanal = "BroadcastChannel" in window ? new BroadcastChannel(NAME) : null;
 let dbVersprechen = null;
@@ -73,13 +75,34 @@ async function transaktion(namen, modus, fn, zweiterVersuch = false) {
   return ergebnis;
 }
 
+/** HA-Bestand: geänderte Felder und Nächte eines Platzes für die Übertragung vormerken. */
+async function vormerken(meta, alt, neu) {
+  const w = (await warten(meta.get("ha-warteschlange"))) || {};
+  const basis = ((await warten(meta.get("ha-basis"))) || {})[neu.id] ?? 0;
+  const e = w[neu.id] || { basis, felder: [], naechte: {} };
+  for (const k of Object.keys(neu.zeiten || {})) if (neu.zeiten[k] !== alt.zeiten?.[k] && !e.felder.includes(k)) e.felder.push(k);
+  for (const b of neu.besuche || []) {
+    const a = (alt.besuche || []).find((x) => x.id === b.id), vorher = a?.naechte || {}, jetzt_ = b.naechte || {};
+    for (const n of new Set([...Object.keys(vorher), ...Object.keys(jetzt_)])) {
+      if (vorher[n] === jetzt_[n]) continue;
+      const liste = (e.naechte[b.id] ||= []);
+      if (!liste.includes(n)) liste.push(n);
+    }
+  }
+  if (!e.felder.length && !Object.keys(e.naechte).length) return;
+  e.seit = jetzt();
+  delete e.fehler;
+  w[neu.id] = e;
+  await warten(meta.put(w, "ha-warteschlange"));
+}
+
 const zaehlen = async (meta) => meta.put(((await warten(meta.get("aenderungen"))) || 0) + 1, "aenderungen");
 const vermerkeLesen = async (meta) => ({ plaetze: {}, fotos: {}, ...((await warten(meta.get("grabsteine"))) || {}) });
 const jetzt = () => new Date().toISOString();
 
 /** Schreiben mit Zähler und Meldung an andere Fenster. */
-async function schreibend(namen, fn) {
-  if (BESTAND === "ha") throw new Error(NUR_LESEN);
+async function schreibend(namen, fn, { ha = false } = {}) {
+  if (BESTAND === "ha" && !ha) throw new Error(NUR_LESEN);
   const r = await transaktion([...new Set([...namen, "meta"])], "readwrite", async (s) => {
     const e = await fn(s);
     await zaehlen(s.meta);
@@ -103,13 +126,15 @@ export const speicher = {
   },
 
   /** Platz lesen, mit fn ändern (darf ihn auch ersetzen) und schreiben – in einer Transaktion, damit nichts verloren geht. */
-  platzAendern: (id, fn) => schreibend(["plaetze"], async (s) => {
+  platzAendern: (id, fn, { ha = false } = {}) => schreibend(["plaetze"], async (s) => {
     const alt = await warten(s.plaetze.get(id));
     if (!alt) throw new Error("Stellplatz nicht gefunden");
+    const vorher = BESTAND === "ha" ? structuredClone(alt) : null;
     const neu = fn(alt) || alt;
     await warten(s.plaetze.put(neu));
+    if (vorher) await vormerken(s.meta, vorher, neu);
     return neu;
-  }),
+  }, { ha }),
   platzAnlegen: (p) => schreibend(["plaetze"], (s) => warten(s.plaetze.add(p))),
   plaetzeAnlegen: (liste) => schreibend(["plaetze"], (s) => Promise.all(liste.map((p) => warten(s.plaetze.add(p))))),
 
@@ -255,19 +280,59 @@ export const speicher = {
    * Stand aus HA übernehmen (nur im HA-Bestand): Plätze und Fotos ganz ersetzen; schon geholte Bilder bleiben, solange es das Foto noch gibt.
    * Kein Änderungszähler (keine eigenen Änderungen, nichts zu sichern).
    */
-  async haUebernehmen({ plaetze, fotos, gelesen, ganz = true, entfernt = [], kennung = null, stand = null }) {
+  async haUebernehmen({ plaetze, fotos, gelesen, ganz = true, entfernt = [], kennung = null, stand = null, basis = {} }) {
     if (BESTAND !== "ha") throw new Error("Nur im Bestand aus Home Assistant");
+    const konflikte = [];
     await transaktion(["plaetze", "fotos", "bilder", "meta"], "readwrite", async (s) => {
       // Die Fotoliste kommt immer ganz (auch bei „Änderungen seit Stand N“), Plätze nur bei ganz
       const bleiben = new Set(fotos.map((f) => f.id));
       for (const k of await warten(s.bilder.getAllKeys())) if (!bleiben.has(String(k).split("|")[0])) s.bilder.delete(k);
+      // Plätze mit Änderungen, die noch nicht in HA sind: nicht überschreiben, sondern zum Abgleich zurückgeben (ha.js)
+      const w = (await warten(s.meta.get("ha-warteschlange"))) || {};
+      const lokal = new Map();
+      for (const id of Object.keys(w)) { const p = await warten(s.plaetze.get(id)); if (p) lokal.set(id, p); }
+      const neuBasis = ganz ? {} : (await warten(s.meta.get("ha-basis"))) || {};
       if (ganz) s.plaetze.clear();
-      for (const id of entfernt) s.plaetze.delete(id);
+      for (const id of entfernt) { s.plaetze.delete(id); delete w[id]; lokal.delete(id); }
+      if (ganz) for (const id of Object.keys(w)) if (!plaetze.some((p) => p.id === id)) { delete w[id]; lokal.delete(id); } // in HA weg
       s.fotos.clear();
-      for (const p of plaetze) s.plaetze.put(p);
+      for (const p of plaetze) {
+        neuBasis[p.id] = basis[p.id] ?? 0;
+        if (lokal.has(p.id)) konflikte.push({ lokal: lokal.get(p.id), ha: p, offen: w[p.id], basis: basis[p.id] ?? 0 });
+        else s.plaetze.put(p);
+      }
+      if (ganz) for (const [id, p] of lokal) if (!konflikte.some((k) => k.lokal.id === id)) s.plaetze.put(p);
       for (const f of fotos) s.fotos.put(f);
+      s.meta.put(neuBasis, "ha-basis");
+      s.meta.put(w, "ha-warteschlange");
       s.meta.put(gelesen, "ha-gelesen");
       await warten(s.meta.put({ kennung, stand }, "ha-stand"));
+    });
+    kanal?.postMessage("geaendert");
+    return konflikte;
+  },
+  /** Ergebnis des Abgleichs (ha.js): zusammengeführte Plätze ablegen, ihre Basis ist nun der Stand aus HA. */
+  async haZusammengefuehrt(liste) {
+    await transaktion(["plaetze", "meta"], "readwrite", async (s) => {
+      const w = (await warten(s.meta.get("ha-warteschlange"))) || {};
+      for (const { platz, basis } of liste) { s.plaetze.put(platz); if (w[platz.id]) w[platz.id].basis = basis; }
+      await warten(s.meta.put(w, "ha-warteschlange"));
+    });
+  },
+  /** Antwort von HA auf den Änderungssatz: übernommene Plätze aus der Warteschlange (außer sie wurden seit dem Senden wieder geändert). */
+  async haBestaetigt(ergebnisse, gesendet) {
+    await transaktion(["meta"], "readwrite", async (s) => {
+      const w = (await warten(s.meta.get("ha-warteschlange"))) || {}, b = (await warten(s.meta.get("ha-basis"))) || {};
+      for (const r of ergebnisse) {
+        const e = w[r.id];
+        if (!e) continue;
+        if (r.ergebnis === "uebernommen") {
+          b[r.id] = r.s;
+          if (e.seit > gesendet) e.basis = r.s; else delete w[r.id];
+        } else if (r.ergebnis === "fehler" || r.ergebnis === "fehlt") e.fehler = r.grund || (r.ergebnis === "fehlt" ? "In Home Assistant nicht mehr vorhanden" : "Fehler");
+      }
+      s.meta.put(b, "ha-basis");
+      await warten(s.meta.put(w, "ha-warteschlange"));
     });
     kanal?.postMessage("geaendert");
   },
@@ -310,6 +375,8 @@ export const speicher = {
     kanal?.postMessage("geaendert");
   },
 
+  /** Einzelwert ablegen, ohne Änderungszähler (Verwaltungsangaben, auch im HA-Bestand). */
+  metaSetzen: (schluessel, wert) => transaktion(["meta"], "readwrite", (s) => warten(s.meta.put(wert, schluessel))),
   meta: (schluessel) => transaktion(["meta"], "readonly", (s) => warten(s.meta.get(schluessel))),
   /** stand = Änderungszähler beim Erstellen: was danach geändert wurde, zählt weiter als ungesichert. */
   backupGemerkt: (zeit, stand) => transaktion(["meta"], "readwrite", async (s) => {

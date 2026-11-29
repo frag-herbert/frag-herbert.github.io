@@ -60,6 +60,18 @@ class H(http.server.SimpleHTTPRequestHandler):
             with open(ATTRAPPE + ".log", "a") as f:
                 f.write(f"stand {'aenderungen' if delta else 'ganz'} seit={q.get('seit')}\n")
             self.antwort(200 if angemeldet else 401, json.dumps(a["aenderungen" if delta else "stand"]).encode() if angemeldet else b"")
+        elif u.path == "/api/frag_herbert/aenderungen":
+            # nimmt alles an: Stand +1, jeder Platz übernommen; Inhalt landet zum Prüfen in <datei>.log
+            satz = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            if not angemeldet:
+                return self.antwort(401) or True
+            stand = a["stand"].get("stand", 0) + 1
+            with open(ATTRAPPE + ".log", "a") as f:
+                f.write("aenderungen " + json.dumps(satz, ensure_ascii=False) + "\n")
+            self.antwort(200, json.dumps({"vorgang": satz.get("vorgang"), "stand": stand, "geschrieben": 1,
+                                          "plaetze": [{"id": p["id"], "ergebnis": "uebernommen", "s": stand} for p in satz.get("plaetze", [])]}).encode())
+        elif u.path == "/api/frag_herbert/camper":
+            self.antwort(200, json.dumps(a.get("camper") or {"lat": None, "lon": None}).encode() if angemeldet else b"")
         elif u.path.startswith("/api/frag_herbert/foto/"):
             self.antwort(200, open(a["bild"], "rb").read(), "image/jpeg") if angemeldet else self.antwort(401)
         else:

@@ -111,6 +111,9 @@ body.mit-detail #uebersicht { display: none; }
 #listenkopf { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 2px 16px; color: var(--grau); font-size: 13.5px; }
 .sortierung { display: flex; align-items: center; gap: 4px; color: var(--akzent); font-weight: 600; }
 .sortierung .i { width: 17px; height: 17px; }
+#listenkopf .sortierung { margin-left: auto; }
+#sortrichtung { width: 32px; height: 32px; color: var(--akzent); margin-left: 2px; }
+#sortrichtung .i { width: 18px; height: 18px; }
 .sortierung select { field-sizing: content; border: 0; background: none; -webkit-appearance: none; appearance: none; color: inherit; font-weight: 600; padding: 6px 2px; text-align: right; text-align-last: right; }
 .jahr { padding: 14px 16px 4px; font: 700 13px var(--rund); color: var(--grau); }
 .platz { position: relative; display: flex; align-items: center; gap: 13px; margin: 0 6px; padding: 9px 8px 9px 10px; border-radius: 18px; text-decoration: none; color: inherit; }
@@ -391,9 +394,10 @@ dialog::backdrop { background: rgba(8, 18, 14, 0.42); }
 label.wahlzeile { cursor: pointer; }
 #i-art { font: inherit; font-size: 16px; color: var(--text); background: var(--flaeche2); border: 1px solid var(--linie); border-radius: 10px; padding: 8px 10px; }
 
-/* Bestand aus Home Assistant: nur ansehen (KONZEPT-WEBAPP.md 12.2.1). Sicherheitsnetz: speicher.js lehnt Schreiben ab */
-.nurlesen #hierknopf, .nurlesen label.knopf:has(#upload), .nurlesen a[href$="/bearbeiten"], .nurlesen [data-besuch-bearbeiten],
-.nurlesen [data-besuch-neu], .nurlesen [data-korrigieren], .nurlesen #gross .leiste, .nurlesen .aufruf:has(a[href$="/bearbeiten"]) { display: none !important; }
-.nurlesen .chip.nacht { pointer-events: none; }
+/* Bestand aus Home Assistant (KONZEPT-WEBAPP.md 12.2.2, Stufe 2a): Beschreibung und Nächte bearbeitbar, alles andere noch nicht.
+   Sicherheitsnetz: speicher.js lehnt jede andere Änderung ab */
+.nurlesen #hierknopf, .nurlesen label.knopf:has(#upload), .nurlesen [data-besuch-bearbeiten], .nurlesen [data-besuch-neu],
+.nurlesen #gross .leiste, .nurlesen #loeschen, .nurlesen .fotoplus, .nurlesen #formfotos { display: none !important; }
+.etikett.offen-ha { background: var(--offen-zart); color: var(--auf-offen); }
 .liste-punkte { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .f-rollen.text .aufruf { margin: 0; }

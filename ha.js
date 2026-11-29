@@ -5,9 +5,12 @@
  *   Stand:     GET <HA>/api/frag_herbert/stand[?seit=N&kennung=K] → beim ersten Mal ganz, danach nur „Änderungen seit Stand N“
  *              (Stufe 1½; HA antwortet „ganz“, wenn es N oder die Kennung nicht mehr kennt) → speicher.haUebernehmen
  *   Bilder:    GET <HA>/api/frag_herbert/foto/<ID>[?groesse=vorschau] → bei Bedarf, dann offline im Zwischenspeicher
+ *   Schreiben: POST <HA>/api/frag_herbert/aenderungen (Stufe 2a: Felder, Nächte) – abgleichen(): holen, Warteschlange gegen HA abgleichen
+ *              (haZusammenfuehren), schicken; abgelehnt, weil HA den Platz inzwischen geändert hat → noch eine Runde
+ *   Camper:    GET <HA>/api/frag_herbert/camper → { lat, lon, zeit } (Filter/Sortierung „Entfernung vom Camper“)
  */
-import { speicher, BESTAND } from "./speicher.js?v=13";
-import { platzPruefen, fotoPruefen } from "./plaetze.js?v=13";
+import { speicher, BESTAND } from "./speicher.js?v=14";
+import { platzPruefen, fotoPruefen, haZusammenfuehren, neueId } from "./plaetze.js?v=14";
 
 const SEITE = new URL("./", location.href).href.split(/[?#]/)[0];
 const K = { ha: "herbert-ha", zustand: "herbert-ha-zustand", bestand: "herbert-bestand", loeschen: "herbert-ha-loeschen" };
@@ -72,11 +75,12 @@ export const ha = {
     return n.access_token;
   },
 
-  async holen(pfad) {
-    const r = await abruf(`${this.adresse}${pfad}`, { headers: { Authorization: `Bearer ${await this.token()}` }, cache: "no-store" });
-    if (r.status === 404) throw new Error("In Home Assistant fehlt die Integration „Frag Herbert“.");
+  async holen(pfad, { method = "GET", body } = {}) {
+    const headers = { Authorization: `Bearer ${await this.token()}`, ...(body ? { "Content-Type": "application/json" } : {}) };
+    const r = await abruf(`${this.adresse}${pfad}`, { method, headers, body, cache: "no-store" });
+    if (r.status === 404) throw new Error("In Home Assistant fehlt die Integration „Frag Herbert“ (oder sie ist zu alt).");
     if (r.status === 401) { merke(K.ha, { adresse: this.adresse }); throw new Error("Die Anmeldung bei Home Assistant ist abgelaufen. Bitte neu verbinden."); }
-    if (!r.ok) throw new Error(`Home Assistant: Fehler ${r.status}`);
+    if (!r.ok) throw new Error((await r.json().catch(() => null))?.message || `Home Assistant: Fehler ${r.status}`);
     return r;
   },
 
@@ -89,13 +93,49 @@ export const ha = {
     if (d?.format !== "frag-herbert" || d.quelle !== "ha" || !Array.isArray(d.plaetze)) throw new Error("Die Antwort von Home Assistant passt nicht zu dieser App.");
     if (!(d.fassung <= 1)) throw new Error("Home Assistant liefert eine neuere Fassung. Bitte die App aktualisieren.");
     const aenderungen = d.art === "aenderungen" && !!frage;
+    const basis = Object.fromEntries(d.plaetze.filter((p) => p && Number.isInteger(p.s)).map((p) => [p.id, p.s]));
     const plaetze = d.plaetze.map(platzPruefen).filter(Boolean);
     // Fotos: immer die ganze Liste; ihr Platz liegt bei Änderungen evtl. schon in der Kopie, daher nicht gegen „plaetze“ filtern
     const fotos = (Array.isArray(d.fotos) ? d.fotos : []).map(fotoPruefen).filter((f) => f && !f.geloescht);
     const entfernt = (Array.isArray(d.entfernt) ? d.entfernt : []).map((x) => x?.id).filter((x) => typeof x === "string");
-    await speicher.haUebernehmen({ plaetze, fotos, entfernt, ganz: !aenderungen, gelesen: typeof d.gelesen === "string" ? d.gelesen : new Date().toISOString(),
+    const konflikte = await speicher.haUebernehmen({ plaetze, fotos, entfernt, basis, ganz: !aenderungen, gelesen: typeof d.gelesen === "string" ? d.gelesen : new Date().toISOString(),
       kennung: typeof d.kennung === "string" ? d.kennung : null, stand: Number.isInteger(d.stand) ? d.stand : null });
+    // HA hat Plätze geändert, an denen hier noch etwas offen ist: zusammenführen, neue Basis = Stand aus HA
+    if (konflikte.length) await speicher.haZusammengefuehrt(konflikte.map((k) => ({ platz: haZusammenfuehren(k.lokal, k.ha, k.offen), basis: k.basis })));
     return { plaetze: plaetze.length, fotos: fotos.length, art: aenderungen ? "aenderungen" : "ganz" };
+  },
+
+  /**
+   * Abgleichen: holen, offene Änderungen schicken, bei „inzwischen in HA geändert“ noch einmal (höchstens 3 Runden).
+   * → { geschickt, offen, fehler: [Text] }. Ohne Netzantwort bleibt alles in der Warteschlange; beim nächsten Versuch geht derselbe
+   * Inhalt mit derselben Vorgangs-ID (HA spielt ihn dann nicht doppelt ein).
+   */
+  async abgleichen() {
+    let geschickt = 0, w = {};
+    for (let runde = 0; runde < 3; runde++) {
+      await this.standHolen();
+      w = (await speicher.meta("ha-warteschlange")) || {};
+      const ids = Object.keys(w).filter((id) => !w[id].fehler);
+      if (!ids.length) break;
+      const { plaetze } = await speicher.alles();
+      const satz = { plaetze: ids.map((id) => plaetze.find((p) => p.id === id)).filter(Boolean).map((p) => ({ id: p.id, basis: w[p.id].basis, platz: p })) };
+      const inhalt = JSON.stringify(satz.plaetze), alt = await speicher.meta("ha-vorgang");
+      satz.vorgang = alt?.inhalt === inhalt ? alt.id : neueId();
+      await speicher.metaSetzen("ha-vorgang", { id: satz.vorgang, inhalt });
+      const gesendet = new Date().toISOString();
+      const r = await (await this.holen("/api/frag_herbert/aenderungen", { method: "POST", body: JSON.stringify(satz) })).json();
+      await speicher.haBestaetigt(Array.isArray(r.plaetze) ? r.plaetze : [], gesendet);
+      geschickt += (r.plaetze || []).filter((x) => x.ergebnis === "uebernommen").length;
+      if (!(r.plaetze || []).some((x) => x.ergebnis === "geaendert")) { await this.standHolen(); break; }
+    }
+    w = (await speicher.meta("ha-warteschlange")) || {};
+    return { geschickt, offen: Object.keys(w).length, fehler: Object.values(w).map((e) => e.fehler).filter(Boolean) };
+  },
+
+  /** Standort des Campers aus HA → { lat, lon, zeit } oder null. */
+  async camper() {
+    const d = await (await this.holen("/api/frag_herbert/camper")).json();
+    return Number.isFinite(d?.lat) && Number.isFinite(d?.lon) ? { lat: d.lat, lon: d.lon, zeit: d.zeit || null } : null;
   },
 
   /** Bild "<Foto-ID>|g" oder "|v" aus HA holen und für offline ablegen → Blob oder null. */

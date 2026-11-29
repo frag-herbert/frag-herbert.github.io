@@ -96,16 +96,39 @@ export function aufbereiten(p, fotos) {
 }
 
 /** Zwei Stände desselben Platzes: je Feld und je Besuch gewinnt die letzte Änderung. */
+/** Zeitpunkt als Zahl: Zeiten aus HA tragen „+01:00“, die der App „Z“ – als Text verglichen wäre das falsch. */
+const ms = (x) => { const t = Date.parse(x || ""); return Number.isNaN(t) ? 0 : t; };
+
 export function zusammenfuehren(a, b) {
   const p = { ...a, zeiten: { ...a.zeiten } };
   for (const k of FELDER) {
-    if ((b.zeiten[k] || "") <= (a.zeiten[k] || "")) continue;
+    if (ms(b.zeiten[k]) <= ms(a.zeiten[k])) continue;
     p[k] = b[k];
     p.zeiten[k] = b.zeiten[k];
   }
   const besuche = new Map(a.besuche.map((x) => [x.id, x]));
-  for (const x of b.besuche) if (!besuche.has(x.id) || x.t > besuche.get(x.id).t) besuche.set(x.id, x);
+  for (const x of b.besuche) if (!besuche.has(x.id) || ms(x.t) > ms(besuche.get(x.id).t)) besuche.set(x.id, x);
   p.besuche = [...besuche.values()];
+  return p;
+}
+
+/**
+ * HA-Bestand (Stufe 2a): Platz aus HA mit den noch nicht übertragenen Änderungen dieses Geräts (offen = Eintrag der Warteschlange).
+ * Lokal geänderte Felder bleiben, außer HA hat dasselbe Feld danach geändert (neuere Zeit, Regel 12.8.4); lokal geänderte Nächte
+ * bleiben (Handangaben). Alles andere kommt aus HA.
+ */
+export function haZusammenfuehren(lokal, ha, offen) {
+  const p = structuredClone(ha);
+  for (const k of offen?.felder || []) {
+    if (!FELDER.includes(k) || ms(ha.zeiten?.[k]) > ms(lokal.zeiten?.[k])) continue;
+    p[k] = lokal[k];
+    p.zeiten[k] = lokal.zeiten[k];
+  }
+  for (const [id, naechte] of Object.entries(offen?.naechte || {})) {
+    const h = p.besuche.find((x) => x.id === id), l = lokal.besuche.find((x) => x.id === id);
+    if (!h || !l) continue;
+    for (const n of naechte) { if (l.naechte?.[n]) h.naechte[n] = l.naechte[n]; else delete h.naechte[n]; }
+  }
   return p;
 }
 
