@@ -4,9 +4,9 @@
  * Vermerke (KONZEPT-WEBAPP.md 12.8.6): „entfernt“ = endgültig entfernte Plätze { id, zeit }, Fotos mit „geloescht“ = gelöschte Fotos
  * (ohne Bilddateien). Ältere Versionen ignorieren beides.
  */
-import { speicher } from "./speicher.js?v=16";
-import { zipLesen, zipSchreiben } from "./zip.js?v=16";
-import { platzPruefen, fotoPruefen, vermerkPruefen, zusammenfuehren, letzteAenderung, tagVon } from "./plaetze.js?v=16";
+import { speicher, BESTAND } from "./speicher.js?v=17";
+import { zipLesen, zipSchreiben } from "./zip.js?v=17";
+import { platzPruefen, fotoPruefen, vermerkPruefen, zusammenfuehren, letzteAenderung, tagVon } from "./plaetze.js?v=17";
 
 const FORMAT = "frag-herbert", FASSUNG = 1;
 
@@ -114,6 +114,7 @@ export async function backupUebernehmen(b, ergebnisse, { entfernen = true } = {}
     }
     fortschritt(++n, fotos.length);
   }
+  if (BESTAND === "ha") return speicher.haImport({ schreiben: ergebnisse.map((r) => r.platz), fotos, bilder }); // Stufe 2e
   return speicher.uebernehmen({ schreiben: ergebnisse.map((r) => r.platz), fotos, bilder, vermerkeWeg: ergebnisse.filter((r) => r.vermerkWeg).map((r) => r.platz.id),
     entfernt: entfernen ? b.entfernt : [], fotoVermerke: entfernen ? b.fotoVermerke : [], letzteAenderung });
 }

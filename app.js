@@ -4,20 +4,20 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=16";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=16";
-import { speicher, BESTAND, NUR_LESEN } from "./speicher.js?v=16";
-import { ha } from "./ha.js?v=16";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=16";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=16";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=16";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=16";
-import { Karte } from "./karte.js?v=16";
-import { EBENEN } from "./kartenstil.js?v=16";
-import { Blatt } from "./blatt.js?v=16";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=16";
+import { icon } from "./icons.js?v=17";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=17";
+import { speicher, BESTAND, NUR_LESEN } from "./speicher.js?v=17";
+import { ha } from "./ha.js?v=17";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=17";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=17";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=17";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=17";
+import { Karte } from "./karte.js?v=17";
+import { EBENEN } from "./kartenstil.js?v=17";
+import { Blatt } from "./blatt.js?v=17";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=17";
 
-const VERSION = "0.14.0";
+const VERSION = "0.15.0";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, nur lesen (KONZEPT-WEBAPP.md 12.2.1)
 const HA_NEU_MIN = 10; // so lange nach dem letzten Holen holt die App beim Zurückkehren erneut
@@ -554,13 +554,15 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     return `<div><div class="ueber">Plätze</div><div class="segmente" id="m-bestand">
         <button data-bestand="lokal" class="${HA ? "" : "an"}">Auf diesem Gerät</button><button data-bestand="ha" class="${HA ? "an" : ""}">Home Assistant</button></div></div>
       <div><div class="ueber">Home Assistant</div><div class="block">
-        ${HA ? zeile(`${plural(n, "Platz", "Plätze")} aus Home Assistant`, `${stand}. Beschreibung, Besuche, Nächte und Fotos änderst du hier; neue Plätze vorerst in der Camper-App.`, `<button class="knopf flach" id="m-ha-holen" ${ha.verbunden ? "" : "disabled"}>Abgleichen</button>`) : ""}
+        ${HA ? zeile(`${plural(n, "Platz", "Plätze")} aus Home Assistant`, `${stand}. Alles, was du hier änderst, geht beim nächsten Abgleich nach Home Assistant.`, `<button class="knopf flach" id="m-ha-holen" ${ha.verbunden ? "" : "disabled"}>Abgleichen</button>`) : ""}
+        ${HA && ha.verbunden ? zeile("Plätze von diesem Gerät übernehmen", "Einmalig: deine Plätze aus „Auf diesem Gerät“ mit Vorschau nach Home Assistant.", `<button class="knopf flach" id="m-ha-lokal">Übernehmen</button>`) : ""}
         ${ha.verbunden ? zeile("Verbunden", esc(ha.adresse), `<button class="knopf flach" id="m-ha-abmelden">Abmelden</button>`)
           : zeile("Nicht angemeldet", esc(ha.adresse || ""), `<button class="knopf flach" id="m-ha-verbinden">Verbinden</button>`)}</div></div>`;
   },
   haBlockVerdrahten(d) {
     const k = (id, fn) => { const b = d.querySelector(id); if (b) b.onclick = fn; };
     k("#m-ha-verbinden", () => this.haVerbindenZeigen());
+    k("#m-ha-lokal", () => this.haLokalUebernehmen());
     k("#m-ha-holen", async (e) => { e.currentTarget.disabled = true; await this.haHolen(); if ($("#menue").open) this.menueZeichnen(); });
     k("#m-ha-abmelden", async () => {
       const offen = Object.keys((await speicher.meta("ha-warteschlange").catch(() => null)) || {}).length;
@@ -880,8 +882,8 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
 
   /** Ergebnis mit „Rückgängig“; die Karte zeigt die übernommenen Plätze. */
   async importFertig(text, zurueck, ids) {
-    this.importBild("Importiert", `<p>${esc(text)}</p>`, `<button class="knopf" id="i-rueck">Rückgängig</button><button class="knopf haupt" style="flex:1" data-zu>Fertig</button>`);
-    $("#i-rueck").onclick = async (e) => {
+    this.importBild("Importiert", `<p>${esc(text)}</p>`, `${zurueck ? `<button class="knopf" id="i-rueck">Rückgängig</button>` : ""}<button class="knopf haupt" style="flex:1" data-zu>Fertig</button>`);
+    if (zurueck) $("#i-rueck").onclick = async (e) => {
       e.currentTarget.disabled = true;
       try { await zurueck(); $("#import").close(); await this.laden(); this.meldung("Import rückgängig gemacht"); } catch (x) { this.meldung(`Fehler: ${x.message}`, true); }
     };
@@ -975,10 +977,34 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     this.importBild("Backup", `<p>Datei wird geprüft …</p>`, "");
     let b;
     try { b = await backupLesen(datei); } catch (e) { return this.importFehler(e.message); }
+    return this.backupVorschau(b);
+  },
+
+  /**
+   * Stufe 2e: die Plätze dieses Geräts (lokaler Bestand) einmalig in den HA-Bestand – wie ein Backup, mit derselben Vorschau und denselben
+   * Fragen (12.8.4/12.8.5). Plätze ohne Besuch bleiben lokal; danach überträgt der Abgleich alles nach HA.
+   */
+  async haLokalUebernehmen() {
+    if ($("#menue").open) $("#menue").close();
+    if (!$("#import").open) this.fensterOeffnen("#import");
+    this.importBild("Plätze von diesem Gerät", `<p>Wird gelesen …</p>`, "");
+    let l;
+    try { l = await speicher.lokalLesen(); } catch (e) { return this.importFehler(e.message); }
+    const aktiv = l.plaetze.filter((p) => !p.geloescht), mitBesuch = aktiv.filter((p) => p.besuche.some((x) => !x.weg));
+    if (!mitBesuch.length) return this.importFehler(aktiv.length ? "Auf diesem Gerät gibt es nur vorgemerkte Plätze ohne Besuch – die gibt es in Home Assistant nicht." : "Auf diesem Gerät gibt es keine Plätze.");
+    const ids = new Set(mitBesuch.map((p) => p.id)), fotos = l.fotos.filter((f) => ids.has(f.platz));
+    const zip = new Map(fotos.flatMap((f) => [[`fotos/${f.id}.jpg`, async () => new Uint8Array((await l.bild(`${f.id}|g`)) || new ArrayBuffer(0))],
+      [`vorschau/${f.id}.jpg`, async () => new Uint8Array((await l.bild(`${f.id}|v`)) || new ArrayBuffer(0))]]));
+    return this.backupVorschau({ zip, ordner: "", plaetze: mitBesuch, fotos, fotoVermerke: [], entfernt: [], erstellt: null, sichtbar: mitBesuch.length, verworfen: 0,
+      titel: "Plätze von diesem Gerät", hinweis: aktiv.length > mitBesuch.length ? `${plural(aktiv.length - mitBesuch.length, "vorgemerkter Platz bleibt", "vorgemerkte Plätze bleiben")} auf diesem Gerät (in Home Assistant gibt es keine Plätze ohne Besuch).` : "" });
+  },
+
+  async backupVorschau(b) {
     const { plaetze: bestand, fotos: fotosHier } = await speicher.alles();
     const vom = b.erstellt ? ` vom ${uhrzeit(b.erstellt)}` : "";
-    const verworfen = b.verworfen ? `<p class="grau klein">${plural(b.verworfen, "Eintrag ist", "Einträge sind")} unlesbar und ${b.verworfen === 1 ? "wird" : "werden"} übersprungen.</p>` : "";
-    if (!bestand.length) {
+    const verworfen = (b.verworfen ? `<p class="grau klein">${plural(b.verworfen, "Eintrag ist", "Einträge sind")} unlesbar und ${b.verworfen === 1 ? "wird" : "werden"} übersprungen.</p>` : "") +
+      (b.hinweis ? `<p class="grau klein">${esc(b.hinweis)}</p>` : "");
+    if (!bestand.length && !HA) {
       this.importBild("Backup", `<p>Backup${esc(vom)}: ${plural(b.sichtbar, "Platz", "Plätze")}, ${plural(b.fotos.length, "Foto", "Fotos")}.</p>${verworfen}`,
         `<button class="knopf haupt" style="flex:1" id="i-ok">Einspielen</button>`);
       $("#i-ok").onclick = () => this.ersetzenAusfuehren(b);
@@ -989,15 +1015,17 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     const ent = entfernungen(bestand, b.entfernt), fotosWeg = b.fotoVermerke.filter((f) => hierIds.has(f.id)).length;
     let entfernen = true;
     this.vorschau({
-      titel: "Backup", vorText: `Backup${vom}`, eintraege, aus: new Set(), antworten: eintraege.map(() => []),
+      titel: b.titel || "Backup", vorText: b.titel || `Backup${vom}`, eintraege, aus: new Set(), antworten: eintraege.map(() => []),
       kopf: () => `${verworfen}
         ${ent.entfernen.length || fotosWeg ? `<label class="zeile"><span>Im Backup Gelöschtes auch hier entfernen<small>${esc([ent.entfernen.length && `${plural(ent.entfernen.length, "Platz", "Plätze")}: ${ent.entfernen.slice(0, 5).map((p) => p.name || "Ohne Namen").join(", ")}${ent.entfernen.length > 5 ? " …" : ""}`, fotosWeg && plural(fotosWeg, "Foto", "Fotos")].filter(Boolean).join(" · "))}</small></span><input type="checkbox" class="schalter" id="i-entfernen" ${entfernen ? "checked" : ""}></label>` : ""}
         ${ent.behalten.length ? `<p class="grau klein">${plural(ent.behalten.length, "Platz bleibt", "Plätze bleiben")}, obwohl im Backup gelöscht: hier danach geändert.</p>` : ""}`,
       zusatz: (e) => [e.platz.art, e.neueFotos && plural(e.neueFotos, "Foto", "Fotos"), `${e.platz.lat.toFixed(4)}, ${e.platz.lon.toFixed(4)}`].filter(Boolean).join(" · "),
-      hinweis: "Vorhandene Werte werden nur durch jüngere Änderungen ersetzt; im Zweifel wird gefragt. Danach lässt sich alles rückgängig machen.",
+      hinweis: HA ? "Vorhandene Werte werden nur durch jüngere Änderungen ersetzt; im Zweifel wird gefragt. Danach geht alles beim nächsten Abgleich nach Home Assistant."
+        : "Vorhandene Werte werden nur durch jüngere Änderungen ersetzt; im Zweifel wird gefragt. Danach lässt sich alles rückgängig machen.",
       bereit: () => entfernen && !!(ent.entfernen.length || fotosWeg),
       binden: (neuZeichnen) => { if ($("#i-entfernen")) $("#i-entfernen").onchange = (e) => { entfernen = e.target.checked; neuZeichnen(); }; },
-      ersetzen: async () => {
+      // HA-Bestand: kein „alles ersetzen“ (das hieße alles in HA löschen)
+      ersetzen: HA ? null : async () => {
         if (await this.frage({ titel: "Alles ersetzen?", text: `Alle ${plural(bestand.filter((p) => !p.geloescht).length, "vorhandene Platz", "vorhandenen Plätze")} samt Fotos werden gelöscht, auch der Papierkorb. Das lässt sich nicht rückgängig machen.`, knopf: "Ersetzen", warnung: true })) this.ersetzenAusfuehren(b);
       },
       uebernehmen: async (ergebnisse, nichtZurueck) => {
@@ -1005,9 +1033,11 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         const text = [z.neu && plural(z.neu, "neuer Platz", "neue Plätze"), z.aktualisiert && `${z.aktualisiert} aktualisiert`, z.fotos && plural(z.fotos, "Foto", "Fotos"),
           z.entfernt && `${plural(z.entfernt, "Platz", "Plätze")} entfernt (im Backup gelöscht)`, z.fotosEntfernt && `${plural(z.fotosEntfernt, "Foto", "Fotos")} entfernt (im Backup gelöscht)`,
           z.behalten && `${plural(z.behalten, "Platz", "Plätze")} behalten (hier nach dem Löschen geändert)`, nichtZurueck && `${plural(nichtZurueck, "gelöschter Platz", "gelöschte Plätze")} nicht zurückgeholt`,
-          z.fotosUebersprungen && `${plural(z.fotosUebersprungen, "gelöschtes Foto", "gelöschte Fotos")} nicht zurückgeholt`].filter(Boolean);
+          z.fotosUebersprungen && `${plural(z.fotosUebersprungen, "gelöschtes Foto", "gelöschte Fotos")} nicht zurückgeholt`,
+          z.ohneBesuch && `${plural(z.ohneBesuch, "Platz", "Plätze")} ohne Besuch nicht übernommen`].filter(Boolean);
         this.bilderNeu();
-        await this.importFertig(`Übernommen: ${text.join(", ") || "nichts geändert"}.`, async () => { await speicher.zuruecknehmen(rueck); this.bilderNeu(); }, ergebnisse.map((x) => x.platz.id));
+        await this.importFertig(`Übernommen: ${text.join(", ") || "nichts geändert"}.${HA ? " Geht beim nächsten Abgleich nach Home Assistant." : ""}`,
+          rueck ? async () => { await speicher.zuruecknehmen(rueck); this.bilderNeu(); } : null, ergebnisse.map((x) => x.platz.id));
       },
     });
   },
@@ -1464,6 +1494,29 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     this.fensterOeffnen("#neu");
   },
 
+  /** Wann warst du dort? (neuer Platz im HA-Bestand ohne „Ich bin gerade hier“) → { ankunft, abfahrt, ganztags } oder null */
+  zeitraumFragen() {
+    const d = $("#frage"), heute = tagVon(new Date());
+    d.innerHTML = `<div class="f-kopf"><h2 tabindex="-1" autofocus>Wann warst du dort?</h2></div><div class="f-rollen">
+      <p class="grau">Plätze in Home Assistant haben immer mindestens einen Besuch.</p>
+      <form class="formular schlicht" onsubmit="return false"><label class="feld"><span class="ueber">Ankunft</span><input type="date" id="z-an" max="${heute}" value="${heute}"></label>
+      <label class="feld"><span class="ueber">Abfahrt</span><input type="date" id="z-ab" value="${heute}"></label><p class="fehlertext" hidden></p></form></div>
+      <div class="f-fuss"><button class="knopf" value="nein">Abbrechen</button><button class="knopf haupt" style="flex:1" value="ja">Weiter</button></div>`;
+    d.returnValue = "nein";
+    return new Promise((ok) => {
+      d.onclick = (e) => {
+        const b = e.target.closest("button");
+        if (b?.value === "nein" || e.target === d) { d.close(); return ok(null); }
+        if (b?.value !== "ja") return;
+        const an = $("#z-an").value, ab = $("#z-ab").value || an, f = d.querySelector(".fehlertext");
+        if (!an || ab < an) { f.hidden = false; f.textContent = "Die Abfahrt liegt vor der Ankunft."; return; }
+        d.close();
+        ok({ ankunft: `${an}T12:00`, abfahrt: `${ab}T12:00`, ganztags: true });
+      };
+      d.showModal();
+    });
+  },
+
   /** Karte unter einem festen Fadenkreuz verschieben und die Stelle übernehmen. */
   waehlenZeigen() {
     location.hash = "#/";
@@ -1480,6 +1533,8 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
   /** Liegt dort schon ein Platz? Dann nachfragen; sonst anlegen und das Formular öffnen. */
   async anlegen(lat, lon, besuch = null) {
     const da = quelle.bei(this.daten.plaetze, lat, lon);
+    // HA-Bestand: ein Platz braucht einen Besuch (Karte, Koordinaten) – außer es gibt dort schon einen Platz
+    if (HA && !besuch && !da && !(besuch = await this.zeitraumFragen())) return;
     if (da) {
       const offen = besuch && da.besuche_liste.some((b) => !b.abfahrt || b.abfahrt.slice(0, 10) >= besuch.ankunft.slice(0, 10));
       const ja = await this.frage({ titel: "Hier gibt es schon einen Platz", text: besuch && !offen ? `„${da.name}“ liegt ganz in der Nähe. Dort einen Besuch ab jetzt eintragen?` : `„${da.name}“ liegt ganz in der Nähe (${kmText(km(lat, lon, da.lat, da.lon))}). Diesen Platz öffnen?`, knopf: besuch && !offen ? "Besuch eintragen" : "Öffnen" });

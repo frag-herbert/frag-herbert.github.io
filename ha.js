@@ -9,8 +9,8 @@
  *              (haZusammenfuehren), schicken; abgelehnt, weil HA den Platz inzwischen geändert hat → noch eine Runde
  *   Camper:    GET <HA>/api/frag_herbert/camper → { lat, lon, zeit } (Filter/Sortierung „Entfernung vom Camper“)
  */
-import { speicher, BESTAND } from "./speicher.js?v=16";
-import { platzPruefen, fotoPruefen, haZusammenfuehren, neueId } from "./plaetze.js?v=16";
+import { speicher, BESTAND } from "./speicher.js?v=17";
+import { platzPruefen, fotoPruefen, haZusammenfuehren, neueId } from "./plaetze.js?v=17";
 
 const SEITE = new URL("./", location.href).href.split(/[?#]/)[0];
 const K = { ha: "herbert-ha", zustand: "herbert-ha-zustand", bestand: "herbert-bestand", loeschen: "herbert-ha-loeschen" };
@@ -119,7 +119,7 @@ export const ha = {
       const ids = Object.keys(w).filter((id) => !w[id].fehler);
       if (!ids.length && !fq.weg.length) break;
       const { plaetze } = await speicher.alles();
-      const satz = { plaetze: ids.map((id) => plaetze.find((p) => p.id === id)).filter(Boolean).map((p) => ({ id: p.id, basis: w[p.id].basis, platz: p })),
+      const satz = { plaetze: ids.map((id) => plaetze.find((p) => p.id === id)).filter(Boolean).map((p) => ({ id: p.id, basis: w[p.id].basis, ...(w[p.id].neu ? { neu: true } : {}), platz: p })),
         fotos_entfernen: fq.weg };
       const inhalt = JSON.stringify([satz.plaetze, satz.fotos_entfernen]), alt = await speicher.meta("ha-vorgang");
       satz.vorgang = alt?.inhalt === inhalt ? alt.id : neueId();
@@ -132,8 +132,9 @@ export const ha = {
     }
     // Fotos einzeln hochladen (Stufe 2d); ein Abbruch lässt den Rest in der Warteschlange
     fq = (await speicher.meta("ha-fotos")) || { hoch: [], weg: [] };
-    const { fotos } = await speicher.alles();
+    const { fotos } = await speicher.alles(), wartend = (await speicher.meta("ha-warteschlange")) || {};
     for (const e of fq.hoch) {
+      if (wartend[e.platz]?.neu) continue; // Platz ist noch nicht in HA (abgelehnt oder offline angelegt): Foto wartet
       const bild = await speicher.bild(`${e.id}|g`), f = fotos.find((x) => x.id === e.id);
       if (!bild || !f) { await speicher.haFotoHochgeladen(e.id); continue; } // inzwischen gelöscht
       const frage = new URLSearchParams({ platz: e.platz, id: e.id, ...(f.aufnahme ? { aufnahme: f.aufnahme } : {}) });

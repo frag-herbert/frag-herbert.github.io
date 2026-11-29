@@ -148,12 +148,28 @@ export const speicher = {
     if (vorher) await vormerken(s.meta, vorher, neu);
     return neu;
   }, { ha }),
-  platzAnlegen: (p) => schreibend(["plaetze"], (s) => warten(s.plaetze.add(p))),
+  platzAnlegen: (p) => schreibend(["plaetze"], async (s) => {
+    await warten(s.plaetze.add(p));
+    // HA-Bestand (Stufe 2c): neuer Platz, geht als „neu“ mit dem Änderungssatz nach HA
+    if (BESTAND === "ha") {
+      const w = (await warten(s.meta.get("ha-warteschlange"))) || {};
+      w[p.id] = { basis: 0, neu: true, felder: [], naechte: {}, besuche: p.besuche.map((b) => b.id), seit: jetzt() };
+      await warten(s.meta.put(w, "ha-warteschlange"));
+    }
+  }, { ha: true }),
   plaetzeAnlegen: (liste) => schreibend(["plaetze"], (s) => Promise.all(liste.map((p) => warten(s.plaetze.add(p))))),
 
   /** Platz samt Fotos endgültig entfernen; vermerken = nicht nur zurücknehmen, sondern als entfernt merken. */
   platzEntfernen(id, vermerken = false) { return this.plaetzeEntfernen([id], vermerken); },
   plaetzeEntfernen: (liste, vermerken = false) => schreibend(["plaetze", "fotos", "bilder"], async (s) => {
+    // HA-Bestand: nur hier angelegte, noch nicht übertragene Plätze lassen sich zurücknehmen (Anlegen abbrechen)
+    if (BESTAND === "ha") {
+      const w = (await warten(s.meta.get("ha-warteschlange"))) || {};
+      if (!liste.every((id) => w[id]?.neu)) throw new Error(NUR_LESEN);
+      for (const id of liste) delete w[id];
+      s.meta.put(w, "ha-warteschlange");
+      vermerken = false;
+    }
     const v = vermerken ? await vermerkeLesen(s.meta) : null, t = jetzt();
     for (const id of liste) {
       const ids = await warten(s.fotos.index("platz").getAllKeys(id));
@@ -162,7 +178,7 @@ export const speicher = {
       if (v) v.plaetze[id] = t;
     }
     if (v) await warten(s.meta.put(v, "grabsteine"));
-  }),
+  }, { ha: true }),
 
   async fotoAnlegen(foto, gross, vorschau) {
     const [g, v] = await Promise.all([gross.arrayBuffer(), vorschau.arrayBuffer()]); // vor der Transaktion: sie wartet nicht auf andere Arbeit
@@ -236,6 +252,49 @@ export const speicher = {
    * zugeordnet; vermerkeWeg: wieder angelegte Plätze; entfernt/fotoVermerke: Vermerke aus der Datei (wie bei einspielen).
    * → { z: Zahlen, rueck: Stand vorher } für zuruecknehmen().
    */
+  /**
+   * HA-Bestand (Stufe 2e): Plätze und Fotos aus der Import-Vorschau übernehmen – in die Kopie und in die Warteschlangen; HA bekommt sie beim
+   * nächsten Abgleich. Plätze ohne Besuch gibt es in HA nicht (übersprungen); Löschvermerke der Quelle gelten hier nicht.
+   */
+  haImport: ({ schreiben, fotos = [], bilder = new Map() }) => schreibend(["plaetze", "fotos", "bilder"], async (s) => {
+    const z = { neu: 0, aktualisiert: 0, fotos: 0, ohneBesuch: 0, entfernt: 0, fotosEntfernt: 0, behalten: 0, fotosUebersprungen: 0 };
+    const bekannt = new Set(await warten(s.fotos.getAllKeys())), geschrieben = new Set();
+    for (const p of schreiben) {
+      if (!p.besuche.some((b) => !b.weg)) { z.ohneBesuch++; continue; }
+      const alt = await warten(s.plaetze.get(p.id));
+      s.plaetze.put(p);
+      geschrieben.add(p.id);
+      if (alt) { await vormerken(s.meta, alt, p); z.aktualisiert++; continue; }
+      const w = (await warten(s.meta.get("ha-warteschlange"))) || {};
+      w[p.id] = { basis: 0, neu: true, felder: [], naechte: {}, besuche: p.besuche.map((b) => b.id), seit: jetzt() };
+      await warten(s.meta.put(w, "ha-warteschlange"));
+      z.neu++;
+    }
+    for (const f of fotos) {
+      if (bekannt.has(f.id) || (!geschrieben.has(f.platz) && !(await warten(s.plaetze.get(f.platz))))) continue;
+      s.fotos.put(f);
+      s.bilder.put(bilder.get(`${f.id}|g`), `${f.id}|g`);
+      s.bilder.put(bilder.get(`${f.id}|v`), `${f.id}|v`);
+      await fotoVormerken(s.meta, (q) => q.hoch.push({ id: f.id, platz: f.platz }));
+      z.fotos++;
+    }
+    return { z, rueck: null };
+  }, { ha: true }),
+
+  /** Den lokalen Bestand (Datenbank „frag-herbert“) aus dem HA-Bestand heraus lesen, ohne ihn zu ändern → { plaetze, fotos, bild(schluessel) } */
+  async lokalLesen() {
+    const da = (await indexedDB.databases?.().catch(() => null)) || [{ name: "frag-herbert" }];
+    if (!da.some((d) => d.name === "frag-herbert")) return { plaetze: [], fotos: [], bild: async () => null };
+    const oeffnenLokal = () => new Promise((ok, f) => { const a = indexedDB.open("frag-herbert"); a.onsuccess = () => ok(a.result); a.onerror = () => f(a.error); });
+    const lesen = async (stores, fn) => {
+      const db = await oeffnenLokal();
+      try { return await new Promise((ok, f) => { const t = db.transaction(stores, "readonly"); const r = fn(t); t.oncomplete = () => ok(r.result ?? r); t.onerror = () => f(t.error); }); } finally { db.close(); }
+    };
+    const plaetze = await lesen(["plaetze"], (t) => t.objectStore("plaetze").getAll());
+    const fotos = await lesen(["fotos"], (t) => t.objectStore("fotos").getAll());
+    return { plaetze, fotos, bild: (schluessel) => lesen(["bilder"], (t) => t.objectStore("bilder").get(schluessel)) };
+  },
+
   uebernehmen: ({ schreiben, fotos = [], bilder = new Map(), vermerkeWeg = [], entfernt = [], fotoVermerke = [], letzteAenderung }) =>
     schreibend(["plaetze", "fotos", "bilder"], async (s) => {
       const v = await vermerkeLesen(s.meta);
@@ -315,7 +374,7 @@ export const speicher = {
       const neuBasis = ganz ? {} : (await warten(s.meta.get("ha-basis"))) || {};
       if (ganz) s.plaetze.clear();
       for (const id of entfernt) { s.plaetze.delete(id); delete w[id]; lokal.delete(id); }
-      if (ganz) for (const id of Object.keys(w)) if (!plaetze.some((p) => p.id === id)) { delete w[id]; lokal.delete(id); } // in HA weg
+      if (ganz) for (const id of Object.keys(w)) if (!w[id].neu && !plaetze.some((p) => p.id === id)) { delete w[id]; lokal.delete(id); } // in HA weg (neue sind dort noch nicht)
       s.fotos.clear();
       for (const p of plaetze) {
         neuBasis[p.id] = basis[p.id] ?? 0;

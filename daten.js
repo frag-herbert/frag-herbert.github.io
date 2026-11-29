@@ -2,9 +2,9 @@
  * Datenschicht: liest und schreibt die lokale Datenbank (speicher.js) und liefert der Oberfläche fertige Plätze (plaetze.js).
  * Im Bestand „ha“ (Kopie aus Home Assistant, nur lesen) kommen fehlende Bilder bei Bedarf aus HA (ha.js).
  */
-import { speicher, BESTAND } from "./speicher.js?v=16";
-import { ha } from "./ha.js?v=16";
-import { aufbereiten, neuerBesuch, neuerPlatz, neueId, platzBei, setzen, jetztIso, lokal, PAPIERKORB_TAGE } from "./plaetze.js?v=16";
+import { speicher, BESTAND } from "./speicher.js?v=17";
+import { ha } from "./ha.js?v=17";
+import { aufbereiten, neuerBesuch, neuerPlatz, neueId, platzBei, setzen, jetztIso, lokal, PAPIERKORB_TAGE } from "./plaetze.js?v=17";
 
 export const APP_URL = new URL("./", location.href).href.split(/[?#]/)[0];
 export const SPEICHER = { ansicht: "herbert-ansicht", hinweise: "herbert-hinweise" };
@@ -33,6 +33,12 @@ export const quelle = {
   // ------------------------------------------------------------ Plätze
   async anlegen({ lat, lon, besuch }) {
     const p = neuerPlatz({ lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6, besuche: besuch ? [neuerBesuch(besuch)] : [] });
+    if (BESTAND === "ha") {
+      // In HA gibt es keine Plätze ohne Besuch; ID = Minute der Ankunft wie bei der Erkennung auf dem Pi (falls frei)
+      if (!p.besuche.length) throw new Error("Plätze in Home Assistant brauchen einen Besuch.");
+      const id = p.besuche[0].ankunft.slice(0, 16);
+      if (!(await speicher.platz(id))) p.id = p.besuche[0].id = id;
+    }
     await speicher.platzAnlegen(p);
     return p.id;
   },
