@@ -4,20 +4,20 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=17";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=17";
-import { speicher, BESTAND, NUR_LESEN } from "./speicher.js?v=17";
-import { ha } from "./ha.js?v=17";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=17";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=17";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=17";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=17";
-import { Karte } from "./karte.js?v=17";
-import { EBENEN } from "./kartenstil.js?v=17";
-import { Blatt } from "./blatt.js?v=17";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=17";
+import { icon } from "./icons.js?v=18";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=18";
+import { speicher, BESTAND, NUR_LESEN } from "./speicher.js?v=18";
+import { ha } from "./ha.js?v=18";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=18";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=18";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=18";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=18";
+import { Karte } from "./karte.js?v=18";
+import { EBENEN } from "./kartenstil.js?v=18";
+import { Blatt } from "./blatt.js?v=18";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=18";
 
-const VERSION = "0.15.0";
+const VERSION = "0.16.0";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, nur lesen (KONZEPT-WEBAPP.md 12.2.1)
 const HA_NEU_MIN = 10; // so lange nach dem letzten Holen holt die App beim Zurückkehren erneut
@@ -555,6 +555,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         <button data-bestand="lokal" class="${HA ? "" : "an"}">Auf diesem Gerät</button><button data-bestand="ha" class="${HA ? "an" : ""}">Home Assistant</button></div></div>
       <div><div class="ueber">Home Assistant</div><div class="block">
         ${HA ? zeile(`${plural(n, "Platz", "Plätze")} aus Home Assistant`, `${stand}. Alles, was du hier änderst, geht beim nächsten Abgleich nach Home Assistant.`, `<button class="knopf flach" id="m-ha-holen" ${ha.verbunden ? "" : "disabled"}>Abgleichen</button>`) : ""}
+        ${HA ? zeile("Exportieren", "Die Plätze aus Home Assistant als Datei, mit oder ohne Fotos, oder als KML.", `<button class="knopf flach" id="m-backup" ${n ? "" : "disabled"}>Exportieren</button>`) : ""}
         ${HA && ha.verbunden ? zeile("Plätze von diesem Gerät übernehmen", "Einmalig: deine Plätze aus „Auf diesem Gerät“ mit Vorschau nach Home Assistant.", `<button class="knopf flach" id="m-ha-lokal">Übernehmen</button>`) : ""}
         ${ha.verbunden ? zeile("Verbunden", esc(ha.adresse), `<button class="knopf flach" id="m-ha-abmelden">Abmelden</button>`)
           : zeile("Nicht angemeldet", esc(ha.adresse || ""), `<button class="knopf flach" id="m-ha-verbinden">Verbinden</button>`)}</div></div>`;
@@ -685,48 +686,86 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
 
   // ------------------------------------------------------------ Backup
 
-  /** Export (KONZEPT-WEBAPP.md 12.8.2): erst wählen (Plätze, Format, Fotos), dann erstellen und sichern oder teilen. */
-  backupZeigen() {
+  /**
+   * Export (KONZEPT-WEBAPP.md 12.8.2): erst wählen (Plätze, Format, Fotos), dann erstellen und sichern oder teilen.
+   * HA-Bestand: vorher den neuesten Stand holen (sonst „Stand vom …“); große Fotos, die nicht auf dem Gerät liegen, lädt der Export
+   * aus HA nach (Anzahl und Größe stehen vorher da) – oder nur mit Vorschauen bzw. ohne Fotos.
+   */
+  async backupZeigen() {
     const d = $("#backup");
     const bild = (inhalt, fuss) => (d.innerHTML = `<div class="f-kopf"><h2 tabindex="-1" autofocus>Exportieren</h2><button class="rund" data-zu aria-label="Schließen">${icon("close")}</button></div><div class="f-rollen">${inhalt}</div><div class="f-fuss">${fuss}</div>`);
+    let stand = "", da = null, fotoDaten = new Map();
+    if (HA) {
+      bild(`<p>Hole den neuesten Stand aus Home Assistant …</p>`, "");
+      this.fensterOeffnen("#backup");
+      const t0 = Date.now();
+      if (ha.verbunden && navigator.onLine) {
+        for (let i = 0; this.haLaeuft && i < 50; i++) await new Promise((ok) => setTimeout(ok, 500)); // läuft schon: abwarten
+        await this.haHolen(true);
+      }
+      if (!d.open) return;
+      const gelesen = this.daten?.gelesen ? uhrzeit(this.daten.gelesen) : "unbekannt";
+      stand = (this.haZuletzt || 0) >= t0 ? `Aktueller Stand aus Home Assistant (${gelesen}).` : `<b>${ha.verbunden ? "Home Assistant ist gerade nicht erreichbar" : "Nicht bei Home Assistant angemeldet"}</b> – exportiert wird der Stand vom ${gelesen}.`;
+      da = await speicher.bildSchluessel().catch(() => new Set());
+      fotoDaten = new Map((await speicher.alles()).fotos.map((f) => [f.id, f]));
+    }
     const alle = this.daten?.plaetze || [], gefiltert = this.gefiltert(), korb = this.daten?.papierkorb?.length || 0;
-    const w = { umfang: "alle", format: "herbert", fotos: true, notiz: true, ids: new Set(alle.map((p) => p.id)) };
+    const w = { umfang: "alle", format: "herbert", fotoart: "gross", notiz: true, ids: new Set(alle.map((p) => p.id)) };
     const wahl = (name, wert, text, klein) => `<label class="zeile"><input type="radio" name="${name}" value="${wert}" ${w[name] === wert ? "checked" : ""}><span>${text}${klein ? `<small>${klein}</small>` : ""}</span></label>`;
+    const mb = (b) => `${(b / 1048576).toFixed(b < 10485760 ? 1 : 0).replace(".", ",")} MB`;
     const zeichnen = () => {
       const liste = w.umfang === "alle" ? null : w.umfang === "filter" ? gefiltert.map((p) => p.id) : alle.filter((p) => w.ids.has(p.id)).map((p) => p.id);
       const gewaehlt = liste ? alle.filter((p) => liste.includes(p.id)) : alle, n = gewaehlt.length;
       const fotos = gewaehlt.reduce((s, p) => s + (p.fotos || 0), 0), herbert = w.format === "herbert";
+      // HA-Bestand: was müsste aus HA nachgeladen werden?
+      const ids = gewaehlt.flatMap((p) => p.fotoliste.map((f) => f.name));
+      const fehltG = HA ? ids.filter((id) => !da.has(`${id}|g`)) : [], fehltV = HA ? ids.filter((id) => !da.has(`${id}|v`)) : [];
+      const bekannt = fehltG.map((id) => fotoDaten.get(id)?.groesse).filter(Boolean);
+      const laden = !fehltG.length ? "alle liegen schon auf diesem Gerät"
+        : `${fehltG.length} von ${fotos} werden aus Home Assistant geladen, ${bekannt.length ? `etwa ${mb((bekannt.reduce((s, x) => s + x, 0) / bekannt.length) * fehltG.length)}` : "Größe unbekannt"}. Unterwegs kostet das mobile Daten – am besten im WLAN des Campers.`;
       const hinweis = !herbert ? `Für andere Programme: Name, Ort${w.notiz ? " und Notiz" : ""}; Besuche, Fotos und Bewertungen fehlen. Google My Maps nimmt höchstens 2 000 Orte je Datei.${n > 2000 ? " <b>Hier sind es mehr.</b>" : ""}`
+        : HA ? "Die Datei lässt sich unter „Auf diesem Gerät“ oder auf einem anderen Gerät einlesen. Sie enthält Besuche, Notizen und die genauen Orte."
         : liste ? "Enthält Besuche, Notizen und die genauen Orte der gewählten Plätze. Beim Einlesen anderswo wird nichts gelöscht."
-        : w.fotos ? "Sichert alle Daten, auch den Papierkorb. Am besten in einen Ordner legen, der selbst gesichert wird (z. B. iCloud Drive)."
+        : w.fotoart === "gross" ? "Sichert alle Daten, auch den Papierkorb. Am besten in einen Ordner legen, der selbst gesichert wird (z. B. iCloud Drive)."
         : "Ohne Fotos zählt der Export nicht als vollständige Sicherung.";
-      bild(`<div class="block">${wahl("umfang", "alle", `Alle Plätze (${alle.length})`, korb && herbert ? `dazu ${plural(korb, "Platz", "Plätze")} im Papierkorb` : "")}
+      const fotoWahl = !herbert ? `<label class="zeile"><span>Mit Notiz</span><input type="checkbox" class="schalter" id="e-notiz" ${w.notiz ? "checked" : ""}></label>`
+        : HA ? wahl("fotoart", "gross", `Mit Fotos in voller Größe (${fotos})`, laden)
+          + wahl("fotoart", "vorschau", "Nur Vorschauen", `kleiner${fehltV.length ? `; ${fehltV.length} werden aus Home Assistant geladen` : ""}`)
+          + wahl("fotoart", "ohne", "Ohne Fotos")
+        : `<label class="zeile"><span>Mit Fotos<small>${plural(fotos, "Foto", "Fotos")}; große Exporte werden ab 500 MB aufgeteilt</small></span><input type="checkbox" class="schalter" id="e-fotos" ${w.fotoart === "gross" ? "checked" : ""}></label>`;
+      bild(`${stand ? `<p class="grau klein">${stand}</p>` : ""}<div class="block">${wahl("umfang", "alle", `Alle Plätze (${alle.length})`, korb && herbert ? `dazu ${plural(korb, "Platz", "Plätze")} im Papierkorb` : "")}
           ${gefiltert.length < alle.length ? wahl("umfang", "filter", `Aktueller Filter (${gefiltert.length})`) : ""}
           ${wahl("umfang", "einzeln", "Einzeln auswählen", w.umfang === "einzeln" ? `${n} gewählt` : "")}</div>
         ${w.umfang === "einzeln" ? `<div class="block i-liste"><label class="zeile"><input type="checkbox" id="e-alle" ${n === alle.length ? "checked" : ""}><span><b>Alle</b></span></label>${alle.map((p) => `<label class="zeile i-zeile"><input type="checkbox" data-e="${esc(p.id)}" ${w.ids.has(p.id) ? "checked" : ""}><span>${esc(p.name)}<small>${esc([p.art, p.letzter_besuch && datum(p.letzter_besuch)].filter(Boolean).join(" · "))}</small></span></label>`).join("")}</div>` : ""}
         <div class="block">${wahl("format", "herbert", "Frag Herbert", "alle Daten, wieder einlesbar")}${wahl("format", "kml", "KML", "für Google My Maps, Navis und andere Apps")}</div>
-        <div class="block">${herbert ? `<label class="zeile"><span>Mit Fotos<small>${plural(fotos, "Foto", "Fotos")}; große Exporte werden ab 500 MB aufgeteilt</small></span><input type="checkbox" class="schalter" id="e-fotos" ${w.fotos ? "checked" : ""}></label>`
-          : `<label class="zeile"><span>Mit Notiz</span><input type="checkbox" class="schalter" id="e-notiz" ${w.notiz ? "checked" : ""}></label>`}</div>
+        <div class="block">${fotoWahl}</div>
         <p class="grau klein">${hinweis}</p>`,
         `<button class="knopf haupt" style="flex:1" id="b-erstellen" ${n ? "" : "disabled"}>${n ? `${plural(n, "Platz", "Plätze")} exportieren` : "Nichts ausgewählt"}</button>`);
       const rollen = d.querySelector(".f-rollen");
-      d.querySelectorAll('input[type="radio"]').forEach((r) => (r.onchange = () => { w[r.name] = r.value; const pos = rollen.scrollTop; zeichnen(); d.querySelector(".f-rollen").scrollTop = pos; }));
-      d.querySelectorAll("[data-e]").forEach((h) => (h.onchange = () => { h.checked ? w.ids.add(h.dataset.e) : w.ids.delete(h.dataset.e); const pos = rollen.scrollTop; zeichnen(); d.querySelector(".f-rollen").scrollTop = pos; }));
-      if ($("#e-alle")) $("#e-alle").onchange = (e) => { w.ids = new Set(e.target.checked ? alle.map((p) => p.id) : []); const pos = rollen.scrollTop; zeichnen(); d.querySelector(".f-rollen").scrollTop = pos; };
-      if ($("#e-fotos")) $("#e-fotos").onchange = (e) => { w.fotos = e.target.checked; zeichnen(); };
+      const neu = () => { const pos = rollen.scrollTop; zeichnen(); d.querySelector(".f-rollen").scrollTop = pos; };
+      d.querySelectorAll('input[type="radio"]').forEach((r) => (r.onchange = () => { w[r.name] = r.value; neu(); }));
+      d.querySelectorAll("[data-e]").forEach((h) => (h.onchange = () => { h.checked ? w.ids.add(h.dataset.e) : w.ids.delete(h.dataset.e); neu(); }));
+      if ($("#e-alle")) $("#e-alle").onchange = (e) => { w.ids = new Set(e.target.checked ? alle.map((p) => p.id) : []); neu(); };
+      if ($("#e-fotos")) $("#e-fotos").onchange = (e) => { w.fotoart = e.target.checked ? "gross" : "ohne"; zeichnen(); };
       if ($("#e-notiz")) $("#e-notiz").onchange = (e) => { w.notiz = e.target.checked; zeichnen(); };
       $("#b-erstellen").onclick = async () => {
-        bild(`<p id="b-stand">Export wird erstellt …</p>`, "");
+        const nachladen = HA && ha.verbunden && w.fotoart !== "ohne" && (w.fotoart === "gross" ? fehltG : fehltV).length ? (k) => ha.bildHolen(k, { merken: false }) : null;
+        bild(`<p id="b-stand">${nachladen ? "Lade Fotos aus Home Assistant …" : "Export wird erstellt …"}</p>`, "");
         let e;
         try {
-          if (herbert) e = await backupErstellen(VERSION, { ids: liste, mitFotos: w.fotos }, (x, y) => { const z = $("#b-stand"); if (z) z.textContent = `Export wird erstellt … ${x} von ${y}`; });
-          else { const datei = kmlErstellen(gewaehlt, { notiz: w.notiz }); e = { dateien: [datei], groesse: datei.size, plaetze: n, fotos: 0, fehlend: 0, vollstaendig: false }; }
+          if (herbert) {
+            e = await backupErstellen(VERSION, { ids: liste, mitFotos: w.fotoart !== "ohne", nurVorschau: w.fotoart === "vorschau", nachladen }, (x, y, schritt) => {
+              const z = $("#b-stand");
+              if (z) z.textContent = schritt === "laden" ? `Lade Fotos aus Home Assistant … ${x} von ${y}` : `Export wird erstellt … ${x} von ${y}`;
+            });
+            if (HA) e.vollstaendig = false; // die Sicherung des HA-Bestands ist HA selbst
+          } else { const datei = kmlErstellen(gewaehlt, { notiz: w.notiz }); e = { dateien: [datei], groesse: datei.size, plaetze: n, fotos: 0, fehlend: 0, vollstaendig: false }; }
         } catch (x) { return bild(`<p>Der Export ist fehlgeschlagen: ${esc(x.message)}</p>`, `<button class="knopf haupt" style="flex:1" data-zu>Schließen</button>`); }
         if (d.open) this.exportSichern(e, bild);
       };
     };
     zeichnen();
-    this.fensterOeffnen("#backup");
+    if (!d.open) this.fensterOeffnen("#backup");
   },
 
   /** Fertigen Export sichern oder teilen (iPhone/Android: Teilen-Menü, sonst Download). Nur „alle mit Fotos“ zählt als Backup. */
@@ -1165,7 +1204,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       <div class="bild">${p.titelbild ? `<img data-medium="${esc(p.titelbild)}" alt="" loading="lazy">` : icon(artName(p.art))}</div>
       <div class="text">
         <div class="name"><span>${esc(p.name)}</span>${this.daten?.offen?.[p.id] ? `<span class="etikett offen-ha">nicht in HA</span>` : hier && !jetzt ? `<span class="etikett hier">Hier</span>` : p.gepflegt ? "" : `<span class="etikett">Offen</span>`}</div>
-        <div class="zeile1">${p.art ? `<span class="art">${icon(artName(p.art))}${esc(p.art)}</span>` : ""}${preis ? `<span class="${p.preis === 0 ? "frei" : ""}">${preis}</span>` : ""}${p.bewertung ? `<span class="note">${icon("star")}${p.bewertung}</span>` : ""}</div>
+        <div class="zeile1">${p.art ? `<span class="art" role="img" title="${esc(p.art)}" aria-label="${esc(p.art)}">${icon(artName(p.art))}</span>` : ""}${sterneHtml(p.bewertung || 0)}${preis ? `<span class="${p.preis === 0 ? "frei" : ""}">${preis}</span>` : ""}</div>
         <div class="zeile2">${jetzt ? (ha.verbunden && this.camper ? "Der Camper steht hier" : "Du bist gerade hier") : teile.join(" · ")}${p.land && p.land !== "DE" ? ` · ${esc(p.land)}` : ""}</div>
       </div>
       <span class="nav-knopf" role="link" data-nav="${esc(p.google)}" title="Navigation mit Google Maps" aria-label="Navigation">${icon("directions")}</span></a>`;
@@ -1243,7 +1282,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         <label class="knopf">${icon("image-plus")}Fotos<input type="file" accept="image/*" multiple hidden id="upload"></label>
         <a class="knopf" href="${platzLink(p.id)}/bearbeiten">${icon("pencil")}Bearbeiten</a></div>
       <div class="d-rollen">
-        ${fotos.length ? `<div class="fotos"><div class="fotoband">${fotos.map((f, i) => `<button class="foto" data-gross="${esc(f.name)}" aria-label="Foto ${i + 1} groß anzeigen">
+        ${fotos.length ? `<div class="fotos"><div class="fotoband">${fotos.map((f, i) => `<button class="foto ${f.hoch ? "hoch" : ""}" data-gross="${esc(f.name)}" aria-label="Foto ${i + 1} groß anzeigen">
           <img data-medium="${esc(f.vorschau)}" data-gut="${esc(f.foto)}" alt="" loading="lazy"></button>`).join("")}</div>${fotos.length > 1 ? `<span class="fotozahl">1 / ${fotos.length}</span>` : ""}</div>` : ""}
         <div id="fortschritt"></div>
         <div class="inhalt">
@@ -1255,6 +1294,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
           ${p.notiz ? `<div><div class="notiz gekuerzt">${esc(p.notiz)}</div><button class="mehr" hidden>Mehr anzeigen</button></div>` : ""}
           ${merkmale ? `<div><div class="ueber">Am Platz</div><div class="merkmale">${merkmale}</div></div>` : ""}
           ${aktiv ? `<div><div class="ueber">In der Nähe</div><div class="merkmale">${aktiv}</div></div>` : ""}
+          ${p.park4night_link ? `<div class="knoepfe"><a class="knopf flach" href="${esc(p.park4night_link)}" target="_blank" rel="noopener">${icon("open-in-new")}In park4night öffnen</a></div>` : ""}
           <div class="klappen">
             ${this.klappe("besuche", "calendar-month", "Besuche", [p.besuche ? plural(p.besuche, "Besuch", "Besuche") : "vorgemerkt", naechte ? plural(p.naechte + p.geparkt, "Nacht", "Nächte") : ""].filter(Boolean).join(" · "), this.besucheHtml(p))}
             ${this.klappe("ort", "map-marker", "Ort", esc(p.koordinaten), `<dl class="werte"><dt>Koordinaten</dt><dd><button class="kopierbar" data-koordinaten title="In die Zwischenablage kopieren">${esc(p.koordinaten)}${icon("content-copy")}</button></dd>
@@ -1392,6 +1432,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         <div class="feld"><span class="ueber">Am Platz</span><div class="haken">${AUSSTATTUNG.map(([k, t, s]) => haken(k, t, s, p[k])).join("")}</div></div>
         <div class="feld"><span class="ueber">In der Nähe</span><div class="haken">${AKTIVITAETEN.map(([k, t, s]) => haken(`akt_${k}`, t, s, (p.aktivitaeten || []).includes(k))).join("")}</div></div>
         <label class="feld"><span class="ueber">Notiz</span><textarea name="notiz">${esc(p.notiz)}</textarea></label>
+        <label class="feld"><span class="ueber">park4night</span><input type="text" name="park4night" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(p.park4night || "")}" maxlength="300" placeholder="Platznummer oder Link aus park4night"></label>
         <button type="button" class="knopf warnung" id="loeschen">${icon("trash-can-outline")}Platz löschen</button>
       </form></div>
       <div class="fussleiste"><button type="button" class="knopf" data-abbrechen>Abbrechen</button><button type="button" class="knopf haupt" id="speichern">Speichern</button></div>`;
@@ -1451,6 +1492,9 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         aktivitaeten: AKTIVITAETEN.map(([k]) => k).filter((k) => d.get(`akt_${k}`) === "on"),
       };
       AUSSTATTUNG.forEach(([k]) => (daten[k] = d.get(k) === "on"));
+      const p4n = d.get("park4night").trim();
+      daten.park4night = park4nightNormal(p4n);
+      if (p4n && !daten.park4night) return this.meldung("park4night: bitte die Platznummer oder einen Link von park4night.com eintragen.", true);
       this.frisch = null;
       this.aktion(() => quelle.speichern(p.id, daten), e.currentTarget, platzLink(p.id));
     };

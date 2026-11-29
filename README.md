@@ -57,6 +57,10 @@ Wer eine eigene Home Assistant mit der Integration `frag_herbert` hat, kann sich
   gegen den neuen Stand aus HA zusammenführen (`haZusammenfuehren`: lokal geänderte Felder bleiben, außer HA hat sie danach geändert),
   dann `POST …/aenderungen` mit Vorgangs-ID (bei gleichem Inhalt dieselbe, HA spielt nichts doppelt ein). Abgelehnt, weil HA den Platz
   inzwischen geändert hat → neue Runde. Besuche, Fotos, neue Plätze und Löschen sind im HA-Bestand noch gesperrt (`speicher.js`).
+- **Export im HA-Bestand** (Einstellungen → Home Assistant → Exportieren): holt vorher den Stand; große Bilder, die nicht auf dem Gerät
+  liegen, lädt er aus HA nach, ohne sie abzulegen (`ha.bildHolen(…, { merken: false })`). Die Größe steht vorher da (`groesse` je Foto im
+  Stand). „Nur Vorschauen“ schreibt `nur_vorschau: true` und keine `fotos/`; der Import nimmt dann die Vorschau als großes Bild.
+- Feld `park4night` (Platznummer oder Link auf park4night.com, `park4nightNormal` in `plaetze.js`); HA nimmt es im Änderungssatz an.
 - `…/camper`: Standort des Campers für „Entfernung vom Camper“ (Filter und Sortierung).
 - Nächte: `naechte` (von Hand) vor `naechte_auto` (aus den Messungen in HA) vor „Übernachtung“.
 - Test: `tools/test.py` startet `tools/server.py` mit einer HA-Attrappe (`HERBERT_HA_ATTRAPPE`).

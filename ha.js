@@ -9,8 +9,8 @@
  *              (haZusammenfuehren), schicken; abgelehnt, weil HA den Platz inzwischen geändert hat → noch eine Runde
  *   Camper:    GET <HA>/api/frag_herbert/camper → { lat, lon, zeit } (Filter/Sortierung „Entfernung vom Camper“)
  */
-import { speicher, BESTAND } from "./speicher.js?v=17";
-import { platzPruefen, fotoPruefen, haZusammenfuehren, neueId } from "./plaetze.js?v=17";
+import { speicher, BESTAND } from "./speicher.js?v=18";
+import { platzPruefen, fotoPruefen, haZusammenfuehren, neueId } from "./plaetze.js?v=18";
 
 const SEITE = new URL("./", location.href).href.split(/[?#]/)[0];
 const K = { ha: "herbert-ha", zustand: "herbert-ha-zustand", bestand: "herbert-bestand", loeschen: "herbert-ha-loeschen" };
@@ -154,13 +154,13 @@ export const ha = {
     return Number.isFinite(d?.lat) && Number.isFinite(d?.lon) ? { lat: d.lat, lon: d.lon, zeit: d.zeit || null } : null;
   },
 
-  /** Bild "<Foto-ID>|g" oder "|v" aus HA holen und für offline ablegen → Blob oder null. */
-  async bildHolen(schluessel) {
+  /** Bild "<Foto-ID>|g" oder "|v" aus HA holen und für offline ablegen (merken=false: nicht, z. B. beim Export) → Blob oder null. */
+  async bildHolen(schluessel, { merken = true } = {}) {
     const [id, art] = schluessel.split("|");
     const r = await this.holen(`/api/frag_herbert/foto/${encodeURIComponent(id)}${art === "v" ? "?groesse=vorschau" : ""}`);
     const daten = await r.arrayBuffer(), b = new Uint8Array(daten, 0, 2);
     if (b[0] !== 0xff || b[1] !== 0xd8) return null;
-    await speicher.bildMerken(schluessel, daten).catch(() => {});
+    if (merken) await speicher.bildMerken(schluessel, daten).catch(() => {});
     return new Blob([daten], { type: "image/jpeg" });
   },
 

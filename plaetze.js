@@ -2,7 +2,7 @@
  * Plätze, Besuche, Nächte: reine Rechenregeln ohne Oberfläche und ohne Datenbank.
  *
  * Platz: { id, name, land, lat, lon, umkreis_km, art, preis (€, null = unbekannt, 51 = über 50), bewertung 0–5, notiz,
- *   strom … toilette (bool), aktivitaeten [], gepflegt, titelfoto, besuche [], angelegt, zeiten { Feld: Zeitpunkt der letzten
+ *   strom … toilette (bool), aktivitaeten [], gepflegt, park4night (Platznummer oder Link, "" = keiner), titelfoto, besuche [], angelegt, zeiten { Feld: Zeitpunkt der letzten
  *   Änderung }, geloescht (Zeitpunkt | null) }. „zeiten“ dient dem Zusammenführen: je Feld gewinnt die letzte Änderung.
  * Besuch: { id, ankunft, abfahrt | null, ganztags, naechte { JJJJ-MM-TT: "aussen" }, t, weg }. Nacht = Datum des Abends; ohne
  *   Eintrag zählt sie als Übernachtung, "aussen" = über Nacht geparkt. t = letzte Änderung, weg = gelöscht (bleibt als Merker).
@@ -14,7 +14,7 @@ export const PAPIERKORB_TAGE = 30;
 export const ARTEN_NAMEN = ["Parkplatz", "Natur", "Stellplatz", "Campingplatz"];
 export const AUSSTATTUNG_KEYS = ["strom", "entsorgung", "wasser", "dusche", "muell", "toilette"];
 export const AKTIVITAET_KEYS = ["klettern_indoor", "klettern_outdoor", "wandern", "laufen", "schwimmen_outdoor", "schwimmbad_sauna", "fitness", "skatepark", "pumptrack"];
-export const FELDER = ["name", "land", "lat", "lon", "umkreis_km", "art", "preis", "bewertung", "notiz", ...AUSSTATTUNG_KEYS, "aktivitaeten", "gepflegt", "titelfoto", "geloescht"];
+export const FELDER = ["name", "land", "lat", "lon", "umkreis_km", "art", "preis", "bewertung", "notiz", ...AUSSTATTUNG_KEYS, "aktivitaeten", "gepflegt", "park4night", "titelfoto", "geloescht"];
 
 export const jetztIso = () => new Date().toISOString();
 export const neueId = () => (crypto.randomUUID ? crypto.randomUUID()
@@ -39,11 +39,28 @@ export function platzBei(plaetze, lat, lon) {
 export function neuerPlatz({ lat, lon, name = "", land = "", besuche = [] }) {
   const t = jetztIso();
   const p = { id: neueId(), name, land, lat, lon, umkreis_km: UMKREIS_KM, art: "", preis: null, bewertung: 0, notiz: "",
-    ...Object.fromEntries(AUSSTATTUNG_KEYS.map((k) => [k, false])), aktivitaeten: [], gepflegt: false, titelfoto: null, geloescht: null,
+    ...Object.fromEntries(AUSSTATTUNG_KEYS.map((k) => [k, false])), aktivitaeten: [], gepflegt: false, park4night: "", titelfoto: null, geloescht: null,
     besuche, angelegt: t };
   p.zeiten = Object.fromEntries(FELDER.map((k) => [k, t]));
   return p;
 }
+
+/**
+ * park4night (KONZEPT-WEBAPP.md 11): Platznummer oder Link. Aus einem Link wird die Nummer, wenn er eine enthält
+ * (…/place/12345, auch Kurzlinks mit ?id=); sonst bleibt nur ein https-Link auf park4night.com. Alles andere → "".
+ */
+export function park4nightNormal(x) {
+  const t = String(x ?? "").trim().slice(0, 300);
+  if (!t) return "";
+  if (/^\d{1,9}$/.test(t)) return t;
+  let u;
+  try { u = new URL(t.replace(/^(?!https?:\/\/)/i, "https://")); } catch (e) { return ""; }
+  if (!/(^|\.)park4night\.com$/i.test(u.hostname)) return "";
+  const nr = u.pathname.match(/\/(?:place|lieu|platz)\/(\d{1,9})(?:\D|$)/i)?.[1] || (/^\d{1,9}$/.test(u.searchParams.get("id") || "") ? u.searchParams.get("id") : "");
+  return nr || `https://${u.hostname.toLowerCase()}${u.pathname}${u.search}`.slice(0, 300);
+}
+/** Adresse zum Öffnen (öffnet auf dem Handy die park4night-App, wenn sie installiert ist). */
+export const park4nightLink = (v) => (!v ? "" : /^\d+$/.test(v) ? `https://park4night.com/de/place/${v}` : v);
 
 /** Felder setzen und nur bei echten Änderungen den Zeitpunkt merken. */
 export function setzen(p, werte) {
@@ -91,7 +108,8 @@ export function aufbereiten(p, fotos) {
   return { ...p, name: p.name || "Ohne Namen", besuche_liste: liste, besuche: liste.length, naechte: summe("naechte"), geparkt: summe("geparkt"),
     letzter_besuch: liste.at(-1)?.ankunft || null, vorgemerkt: !liste.length,
     koordinaten: k.replace(",", ", "), google: `https://www.google.com/maps/dir/?api=1&destination=${k}`, apple: `https://maps.apple.com/?daddr=${k}`,
-    fotoliste: eigene.map((f) => ({ name: f.id, foto: `${f.id}|g`, vorschau: `${f.id}|v` })), fotos: eigene.length,
+    fotoliste: eigene.map((f) => ({ name: f.id, foto: `${f.id}|g`, vorschau: `${f.id}|v`, hoch: f.hoehe > f.breite })),
+    park4night: p.park4night || "", park4night_link: park4nightLink(p.park4night), fotos: eigene.length,
     titelfoto: titel?.id || null, titelbild: titel ? `${titel.id}|v` : null };
 }
 
@@ -187,7 +205,7 @@ export function platzPruefen(x) {
     art: ARTEN_NAMEN.includes(x.art) ? x.art : "", preis: zahl(x.preis, 0, PREIS_MAX, null), bewertung: Math.round(zahl(x.bewertung, 0, 5, 0)),
     notiz: text(x.notiz, 20000), ...Object.fromEntries(AUSSTATTUNG_KEYS.map((k) => [k, x[k] === true])),
     aktivitaeten: AKTIVITAET_KEYS.filter((k) => Array.isArray(x.aktivitaeten) && x.aktivitaeten.includes(k)), gepflegt: x.gepflegt === true,
-    titelfoto: istId(x.titelfoto) ? x.titelfoto : null, geloescht: zeitpunkt(x.geloescht), angelegt: t0,
+    park4night: park4nightNormal(text(x.park4night, 300)), titelfoto: istId(x.titelfoto) ? x.titelfoto : null, geloescht: zeitpunkt(x.geloescht), angelegt: t0,
     zeiten: Object.fromEntries(FELDER.map((k) => [k, zeitpunkt(x.zeiten?.[k]) || t0])), besuche: [] };
   for (const b of Array.isArray(x.besuche) ? x.besuche.slice(0, 5000) : []) {
     const ankunft = zeitpunkt(b?.ankunft), abfahrt = zeitpunkt(b?.abfahrt);
@@ -203,7 +221,8 @@ export function fotoPruefen(x) {
   if (!x || typeof x !== "object" || !istId(x.id) || !istId(x.platz)) return null;
   const geloescht = zeitpunkt(x.geloescht);
   if (geloescht) return { id: x.id, platz: x.platz, geloescht };
-  return { id: x.id, platz: x.platz, aufnahme: zeitpunkt(x.aufnahme), breite: zahl(x.breite, 1, 20000, 0), hoehe: zahl(x.hoehe, 1, 20000, 0), angelegt: zeitpunkt(x.angelegt) || jetztIso() };
+  return { id: x.id, platz: x.platz, aufnahme: zeitpunkt(x.aufnahme), breite: zahl(x.breite, 1, 20000, 0), hoehe: zahl(x.hoehe, 1, 20000, 0), angelegt: zeitpunkt(x.angelegt) || jetztIso(),
+    ...(zahl(x.groesse, 1, 1e9, 0) ? { groesse: Math.round(x.groesse) } : {}) }; // groesse: Bytes des großen Bildes (nur aus HA, für den Export)
 }
 
 /** Vermerk „Platz endgültig entfernt“ aus fremder Datei: { id, zeit } oder null. */

@@ -2,8 +2,8 @@
  * Karte von Frag Herbert (MapLibre GL, lokal unter maplibre/). Vektorkacheln und Marker zeichnet die Grafikeinheit,
  * dadurch stufenloser Zoom. Marker sind Bilder im Stil (Titelbild im Kreis, Ring in der Farbe der Art), keine HTML-Elemente.
  */
-import { PFADE } from "./icons.js?v=17";
-import { kartenstil, bildFarben, ART_FARBEN, EBENEN, LUFTBILD, LAENDER } from "./kartenstil.js?v=17";
+import { PFADE } from "./icons.js?v=18";
+import { kartenstil, bildFarben, ART_FARBEN, EBENEN, LUFTBILD, LAENDER } from "./kartenstil.js?v=18";
 
 const MAX_ZOOM = 18.5;
 const LEER = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4AWJiYGBgAAAAAP//XRcpzQAAAAZJREFUAwAADwADJDd96QAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0)).buffer;
@@ -99,8 +99,8 @@ export class Karte {
     for (const p of liste) {
       const alt = this.plaetze.get(p.id);
       this.plaetze.set(p.id, p);
-      // Titelbild, Art oder „beschrieben“ geändert → Markerbild neu zeichnen
-      if (alt && (alt.titelbild !== p.titelbild || alt.art !== p.art || alt.gepflegt !== p.gepflegt) && this.k?.hasImage(`platz|${p.id}`)) this.bildErzeugen(`platz|${p.id}`);
+      // Titelbild, Art, „beschrieben“ oder „vorgemerkt“ geändert → Markerbild neu zeichnen
+      if (alt && (alt.titelbild !== p.titelbild || alt.art !== p.art || alt.gepflegt !== p.gepflegt || alt.vorgemerkt !== p.vorgemerkt) && this.k?.hasImage(`platz|${p.id}`)) this.bildErzeugen(`platz|${p.id}`);
     }
     const daten = sammlung(liste.map((p) => this.feature(p)));
     const sig = JSON.stringify(daten);
@@ -217,7 +217,8 @@ export class Karte {
     return img;
   }
 
-  /** Marker: Kreis mit Titelbild (sonst Symbol auf der Farbe der Art), Ring in der Farbe der Art, Spitze, gelber Punkt = unbeschrieben. */
+  /** Marker: Kreis mit Titelbild (sonst Symbol auf der Farbe der Art), Ring in der Farbe der Art, Spitze, gelber Punkt = unbeschrieben,
+   *  Lesezeichen oben links = vorgemerkt (noch kein Besuch). */
   markerBild(id, p, foto) {
     const dpr = 3, G = 44, R = 18, X = 24, Y = 22, B = 48, H = 54;
     const c = document.createElement("canvas");
@@ -250,6 +251,15 @@ export class Karte {
     if (!p.gepflegt) {
       g.beginPath(); g.arc(X + 15, Y - 14, 7, 0, 7); g.fillStyle = f.rand; g.fill();
       g.beginPath(); g.arc(X + 15, Y - 14, 5, 0, 7); g.fillStyle = f.offen; g.fill();
+    }
+    if (p.vorgemerkt) {
+      g.beginPath(); g.arc(X - 15, Y - 14, 8, 0, 7); g.fillStyle = f.rand; g.fill();
+      g.beginPath(); g.arc(X - 15, Y - 14, 6.5, 0, 7); g.fillStyle = f.vorgemerkt; g.fill();
+      g.save();
+      g.translate(X - 15 - 4.5, Y - 14 - 4.5); g.scale(9 / 24, 9 / 24);
+      g.fillStyle = "#ffffff";
+      g.fill(new Path2D(PFADE.bookmark));
+      g.restore();
     }
     this.bildSetzen(id, c, dpr);
   }

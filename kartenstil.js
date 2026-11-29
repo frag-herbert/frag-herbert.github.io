@@ -223,4 +223,4 @@ export function kartenstil({ dunkel = false, ebene = "standard", plaetze = leer,
 }
 
 /** Farben für die erzeugten Bilder (Marker, POI) in karte.js. */
-export const bildFarben = (dunkel) => ({ rand: dunkel ? "#16201d" : "#ffffff", poi: dunkel ? DUNKEL.poi : HELL.poi, poiGrund: dunkel ? "#1f2b27" : "#ffffff", offen: "#f2a71b" });
+export const bildFarben = (dunkel) => ({ rand: dunkel ? "#16201d" : "#ffffff", poi: dunkel ? DUNKEL.poi : HELL.poi, poiGrund: dunkel ? "#1f2b27" : "#ffffff", offen: "#f2a71b", vorgemerkt: "#4f6bd8" });

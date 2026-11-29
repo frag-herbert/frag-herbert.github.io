@@ -133,6 +133,8 @@ export const speicher = {
     return { plaetze, fotos };
   }),
   platz: (id) => transaktion(["plaetze"], "readonly", (s) => warten(s.plaetze.get(id))),
+  /** Schlüssel aller Bilder auf diesem Gerät ("<Foto-ID>|g" / "|v"), z. B. um vor dem Export fehlende zu zählen. */
+  bildSchluessel: () => transaktion(["bilder"], "readonly", async (s) => new Set(await warten(s.bilder.getAllKeys()))),
   async bild(schluessel) {
     const daten = await transaktion(["bilder"], "readonly", (s) => warten(s.bilder.get(schluessel)));
     return daten ? new Blob([daten], { type: "image/jpeg" }) : null;

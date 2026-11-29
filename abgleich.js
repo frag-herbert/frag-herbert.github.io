@@ -12,13 +12,13 @@
  *   geloescht auf einer Seite gelöscht, auf der anderen danach geändert   wiederherstellen · loeschen
  *   besuch    neuer Besuch überschneidet sich mit einem vorhandenen  beide · zusammen
  */
-import { FELDER, AUSSTATTUNG_KEYS, UMKREIS_KM, km, letzteAenderung, jetztIso, tagVon } from "./plaetze.js?v=17";
+import { FELDER, AUSSTATTUNG_KEYS, UMKREIS_KM, km, letzteAenderung, jetztIso, tagVon } from "./plaetze.js?v=18";
 
 const gleich = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const leer = (k, w) => w === null || w === undefined || w === "" || w === false || w === 0 && k === "bewertung" || (Array.isArray(w) && !w.length);
 /** Felder, die eine Frage wert sind (Koordinaten, Umkreis, gepflegt, Titelfoto regeln sich selbst). */
-const FRAGEFELDER = ["name", "land", "art", "preis", "bewertung", "notiz"];
-export const FELDNAMEN = { name: "Name", land: "Land", art: "Art", preis: "Preis", bewertung: "Bewertung", notiz: "Notiz" };
+const FRAGEFELDER = ["name", "land", "art", "preis", "bewertung", "notiz", "park4night"];
+export const FELDNAMEN = { name: "Name", land: "Land", art: "Art", preis: "Preis", bewertung: "Bewertung", notiz: "Notiz", park4night: "park4night" };
 
 const tag = (z) => (z || "").slice(0, 10);
 function ueberschneiden(a, b, heute) {
