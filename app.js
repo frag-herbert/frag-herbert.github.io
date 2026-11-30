@@ -4,20 +4,20 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=19";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=19";
-import { speicher, BESTAND, NUR_LESEN } from "./speicher.js?v=19";
-import { ha } from "./ha.js?v=19";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=19";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=19";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=19";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=19";
-import { Karte } from "./karte.js?v=19";
-import { EBENEN } from "./kartenstil.js?v=19";
-import { Blatt } from "./blatt.js?v=19";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=19";
+import { icon } from "./icons.js?v=20";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=20";
+import { speicher, BESTAND, NUR_LESEN } from "./speicher.js?v=20";
+import { ha } from "./ha.js?v=20";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=20";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=20";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=20";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=20";
+import { Karte } from "./karte.js?v=20";
+import { EBENEN } from "./kartenstil.js?v=20";
+import { Blatt } from "./blatt.js?v=20";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=20";
 
-const VERSION = "0.17.0";
+const VERSION = "0.17.1";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, nur lesen (KONZEPT-WEBAPP.md 12.2.1)
 const HA_TAKT_S = 60; // Abgleich mit HA, solange die App sichtbar ist (nur Änderungen: auf dem Pi ca. 13 ms, ca. 11 KB)
@@ -496,27 +496,38 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     const jn = (b) => (b ? "ja" : b === false ? "nein" : "?");
     const n = this.daten?.plaetze.length || 0, fotos = (this.daten?.plaetze || []).reduce((s, p) => s + p.fotos, 0);
     const rollen = d.querySelector(".f-rollen")?.scrollTop || 0;
+    const zeile = (titel, klein, knopf) => `<div class="zeile"><span>${titel}<small>${klein}</small></span>${knopf}</div>`;
+    const korbHtml = `<div class="block">${korb.map((k) => `<div class="zeile"><span>${esc(k.name)}<small>gelöscht am ${datum(k.geloescht)}</small></span>
+        <button class="knopf flach" data-wieder="${esc(k.id)}">Zurückholen</button></div>`).join("")}</div>`;
     d.innerHTML = `<div class="f-kopf"><h2 tabindex="-1" autofocus>Einstellungen</h2><button class="rund" data-zu aria-label="Schließen">${icon("close")}</button></div><div class="f-rollen">
       <div><div class="ueber">Darstellung</div><div class="segmente" id="m-darstellung">${[["auto", "Automatisch"], ["hell", "Hell"], ["dunkel", "Dunkel"]].map(([k, t]) =>
         `<button data-darstellung="${k}" class="${this.ansicht.darstellung === k ? "an" : ""}">${t}</button>`).join("")}</div></div>
-      ${this.haBlockHtml()}
-      ${HA ? "" : `<div><div class="ueber">Deine Daten</div><div class="block">
+      ${ha.adresse || HA ? `<div><div class="ueber">Plätze</div><div class="segmente" id="m-bestand">
+        <button data-bestand="lokal" class="${HA ? "" : "an"}">Auf diesem Gerät</button><button data-bestand="ha" class="${HA ? "an" : ""}">Home Assistant</button></div></div>` : ""}
+      ${HA ? this.haDatenHtml(zeile) : `<div><div class="ueber">Deine Daten</div><div class="block">
         <div class="zeile"><span>${plural(n, "Platz", "Plätze")}, ${plural(fotos, "Foto", "Fotos")}<small>Liegt nur auf diesem Gerät, niemand sonst kann es sehen.</small></span></div>
         <div class="zeile"><span>Backup und Export<small>${this.daten?.backup ? `zuletzt ${uhrzeit(this.daten.backup)}${this.daten.aenderungen ? ", seitdem geändert" : ", aktuell"}` : "noch keines erstellt"}</small></span>
           <button class="knopf flach" id="m-backup" ${n || korb.length ? "" : "disabled"}>Exportieren</button></div>
         <div class="zeile"><span>Importieren<small>Backup, GPX, KML, GeoJSON, CSV, Google Maps, Fotos mit Ort</small></span><button class="knopf flach" id="m-import">Auswählen</button></div>
         ${ios && !installiert() ? `<div class="zeile"><span>Auf den Home-Bildschirm<small>Schützt deine Daten besser als der Browser.</small></span><button class="knopf flach" id="m-install">So geht’s</button></div>` : ""}</div></div>`}
-      ${korb.length ? `<div><div class="ueber">Papierkorb (${PAPIERKORB_TAGE} Tage)</div><div class="block">${korb.map((k) => `<div class="zeile"><span>${esc(k.name)}<small>gelöscht am ${datum(k.geloescht)}</small></span>
-        <button class="knopf flach" data-wieder="${esc(k.id)}">Zurückholen</button></div>`).join("")}</div></div>` : ""}
+      ${ha.adresse || HA ? this.abschnitt("ha", "Home Assistant", ha.verbunden ? "verbunden" : "nicht angemeldet", this.haAnbindungHtml(zeile)) : ""}
+      ${!korb.length ? "" : ha.verbunden ? this.abschnitt("korb", `Papierkorb (${PAPIERKORB_TAGE} Tage)`, plural(korb.length, "Platz", "Plätze"), korbHtml)
+        : `<div><div class="ueber">Papierkorb (${PAPIERKORB_TAGE} Tage)</div>${korbHtml}</div>`}
       <div><div class="ueber">App</div><div class="block">
         <div class="zeile"><span>${TESTVERSION ? "Testversion" : "Version"} ${VERSION}<small id="m-updatestand">Wird bei jedem Start geprüft${this.updateGeprueft ? `, zuletzt ${uhrzeit(new Date(this.updateGeprueft).toISOString())}` : ""}.</small></span>
           <button class="knopf flach" id="m-update">Nach Update suchen</button></div>
-        <div class="zeile"><span>App-Dateien neu laden<small>Falls etwas klemmt. Plätze, Fotos und Karten bleiben.</small></span><button class="knopf flach" id="m-reparieren" ${navigator.onLine ? "" : "disabled"}>Neu laden</button></div>
         <div class="zeile"><span>Datenschutz<small>Was auf dem Gerät bleibt, wer etwas mitbekommt</small></span><button class="knopf flach" data-info="datenschutz">Lesen</button></div>
-        <div class="zeile"><span>Lizenzen<small>Software und Kartenquellen</small></span><button class="knopf flach" data-info="lizenzen">Lesen</button></div>
-        <details><summary>Diagnose</summary><p>HTTPS ${jn(window.isSecureContext)} · Offline-Dienst ${navigator.serviceWorker?.controller ? "aktiv" : "nicht aktiv"} · Speicher dauerhaft ${jn(dauerhaft)}${belegt ? ` · ${belegt}` : ""} · ${installiert() ? "installiert" : "im Browser"}${this.swFehler ? ` · Fehler: ${esc(this.swFehler)}` : ""}</p></details></div></div>
-      <div><div class="ueber">Löschen</div><div class="block"><div class="zeile"><span>Alle Daten auf diesem Gerät löschen<small>Plätze, Fotos, Kopie aus Home Assistant, Offline-Karten, Einstellungen</small></span>
-        <button class="knopf flach warnung" id="m-loeschen">Löschen …</button></div></div></div></div>`;
+        <div class="zeile"><span>Lizenzen<small>Software und Kartenquellen</small></span><button class="knopf flach" data-info="lizenzen">Lesen</button></div></div></div>
+      ${this.abschnitt("erweitert", "Erweitert", "", `<div class="block">
+        ${ha.adresse || HA ? "" : zeile("Mit Home Assistant verbinden", "Nur mit eigener Home-Assistant-Installation und der Integration „Frag Herbert“.", `<button class="knopf flach" id="m-ha-verbinden">Verbinden</button>`)}
+        ${zeile("App-Dateien neu laden", "Falls etwas klemmt. Plätze, Fotos und Karten bleiben.", `<button class="knopf flach" id="m-reparieren" ${navigator.onLine ? "" : "disabled"}>Neu laden</button>`)}
+        ${zeile("Alle Daten auf diesem Gerät löschen", "Plätze, Fotos, Kopie aus Home Assistant, Offline-Karten, Einstellungen", `<button class="knopf flach warnung" id="m-loeschen">Löschen …</button>`)}
+        <details><summary>Diagnose</summary><p>HTTPS ${jn(window.isSecureContext)} · Offline-Dienst ${navigator.serviceWorker?.controller ? "aktiv" : "nicht aktiv"} · Speicher dauerhaft ${jn(dauerhaft)}${belegt ? ` · ${belegt}` : ""} · ${installiert() ? "installiert" : "im Browser"}${this.swFehler ? ` · Fehler: ${esc(this.swFehler)}` : ""}</p></details></div>`)}</div>`;
+    // Aufgeklappte Abschnitte merken (auch über das Neuzeichnen hinweg)
+    d.querySelectorAll("details[data-m]").forEach((x) => (x.ontoggle = () => {
+      x.open ? this.menueOffen.add(x.dataset.m) : this.menueOffen.delete(x.dataset.m);
+      try { localStorage.setItem("herbert-einstellungen-offen", JSON.stringify([...this.menueOffen])); } catch (e) { /* gesperrt */ }
+    }));
     d.querySelector(".f-rollen").scrollTop = rollen;
     this.fensterOeffnen("#menue");
     $("#m-darstellung").onclick = (e) => {
@@ -551,25 +562,29 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
 
   // ------------------------------------------------------------ Home Assistant (KONZEPT-WEBAPP.md 12.2.1, Stufe 1: nur lesen)
 
-  /** Abschnitt in den Einstellungen: verbinden, Bestand wählen, holen, abmelden. */
-  haBlockHtml() {
-    const zeile = (titel, klein, knopf) => `<div class="zeile"><span>${titel}<small>${klein}</small></span>${knopf}</div>`;
-    if (!ha.adresse && !HA) {
-      return `<div><div class="ueber">Home Assistant</div><div class="block">${zeile("Mit Home Assistant verbinden", "Nur mit eigener Home-Assistant-Installation und der Integration „Frag Herbert“.",
-        `<button class="knopf flach" id="m-ha-verbinden">Verbinden</button>`)}</div></div>`;
-    }
+  /** Einklappbarer Abschnitt in den Einstellungen; der Zustand bleibt (localStorage „herbert-einstellungen-offen“). */
+  abschnitt(id, titel, kurz, inhalt) {
+    if (!this.menueOffen) { try { this.menueOffen = new Set(JSON.parse(localStorage.getItem("herbert-einstellungen-offen")) || []); } catch (e) { this.menueOffen = new Set(); } }
+    return `<details class="abschnitt" data-m="${id}" ${this.menueOffen.has(id) ? "open" : ""}><summary><span class="ueber">${titel}</span><span class="kurz">${kurz}</span>${icon("chevron-down", "pfeil")}</summary>${inhalt}</details>`;
+  },
+
+  /** HA-Bestand: Plätze aus HA – Stand und Abgleich, Fotos offline, Export (immer sichtbar). */
+  haDatenHtml(zeile) {
     const n = this.daten?.plaetze.length || 0, stand = this.daten?.gelesen ? `Stand ${uhrzeit(this.daten.gelesen)}` : "noch nicht geholt";
-    return `<div><div class="ueber">Plätze</div><div class="segmente" id="m-bestand">
-        <button data-bestand="lokal" class="${HA ? "" : "an"}">Auf diesem Gerät</button><button data-bestand="ha" class="${HA ? "an" : ""}">Home Assistant</button></div></div>
-      <div><div class="ueber">Home Assistant</div><div class="block">
-        ${HA ? zeile(`${plural(n, "Platz", "Plätze")} aus Home Assistant`, `${stand}. Alles, was du hier änderst, geht beim nächsten Abgleich nach Home Assistant.`, `<button class="knopf flach" id="m-ha-holen" ${ha.verbunden ? "" : "disabled"}>Abgleichen</button>`) : ""}
-        ${HA && this.offlineInfo ? (({ n: nf, v, g, bytes }) => zeile("Fotos offline", `${v} von ${nf} Vorschauen auf diesem Gerät${this.vorabStand ? ` · ${this.vorabStand}` : ""}`, "")
+    return `<div><div class="ueber">Plätze aus Home Assistant</div><div class="block">
+        ${zeile(plural(n, "Platz", "Plätze"), `${stand}. Was du hier änderst, geht beim nächsten Abgleich nach Home Assistant.`, `<button class="knopf flach" id="m-ha-holen" ${ha.verbunden ? "" : "disabled"}>Abgleichen</button>`)}
+        ${zeile("Exportieren", "Als Datei, mit oder ohne Fotos, oder als KML.", `<button class="knopf flach" id="m-backup" ${n ? "" : "disabled"}>Exportieren</button>`)}
+        ${this.offlineInfo ? (({ n: nf, v, g, bytes }) => zeile("Fotos offline", `${v} von ${nf} Vorschauen auf diesem Gerät${this.vorabStand ? ` · ${this.vorabStand}` : ""}`, "")
           + `<label class="zeile"><span>Fotos in voller Größe offline<small>${g} von ${nf} auf diesem Gerät${bytes ? `, alle zusammen etwa ${(bytes / 1048576).toFixed(0)} MB` : ""}. Sonst lädt die App ein großes Foto erst beim Ansehen.</small></span>
-            <input type="checkbox" class="schalter" id="m-fotos-offline" ${this.fotosOffline() ? "checked" : ""} ${ha.verbunden ? "" : "disabled"}></label>`)(this.offlineInfo) : ""}
-        ${HA ? zeile("Exportieren", "Die Plätze aus Home Assistant als Datei, mit oder ohne Fotos, oder als KML.", `<button class="knopf flach" id="m-backup" ${n ? "" : "disabled"}>Exportieren</button>`) : ""}
-        ${HA && ha.verbunden ? zeile("Plätze von diesem Gerät übernehmen", "Einmalig: deine Plätze aus „Auf diesem Gerät“ mit Vorschau nach Home Assistant.", `<button class="knopf flach" id="m-ha-lokal">Übernehmen</button>`) : ""}
+            <input type="checkbox" class="schalter" id="m-fotos-offline" ${this.fotosOffline() ? "checked" : ""} ${ha.verbunden ? "" : "disabled"}></label>`)(this.offlineInfo) : ""}</div></div>`;
+  },
+
+  /** Anbindung an HA (einklappbar): Anmeldung, einmalige Übernahme der Plätze dieses Geräts. */
+  haAnbindungHtml(zeile) {
+    return `<div class="block">
         ${ha.verbunden ? zeile("Verbunden", esc(ha.adresse), `<button class="knopf flach" id="m-ha-abmelden">Abmelden</button>`)
-          : zeile("Nicht angemeldet", esc(ha.adresse || ""), `<button class="knopf flach" id="m-ha-verbinden">Verbinden</button>`)}</div></div>`;
+          : zeile("Nicht angemeldet", esc(ha.adresse || ""), `<button class="knopf flach" id="m-ha-verbinden">Verbinden</button>`)}
+        ${HA && ha.verbunden ? zeile("Plätze von diesem Gerät übernehmen", "Einmalig: deine Plätze aus „Auf diesem Gerät“ mit Vorschau nach Home Assistant.", `<button class="knopf flach" id="m-ha-lokal">Übernehmen</button>`) : ""}</div>`;
   },
   haBlockVerdrahten(d) {
     const k = (id, fn) => { const b = d.querySelector(id); if (b) b.onclick = fn; };
@@ -1309,14 +1324,14 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
           ${p.notiz ? `<div><div class="notiz gekuerzt">${esc(p.notiz)}</div><button class="mehr" hidden>Mehr anzeigen</button></div>` : ""}
           ${merkmale ? `<div><div class="ueber">Am Platz</div><div class="merkmale">${merkmale}</div></div>` : ""}
           ${aktiv ? `<div><div class="ueber">In der Nähe</div><div class="merkmale">${aktiv}</div></div>` : ""}
-          ${p.park4night_link ? `<div class="knoepfe"><a class="knopf flach" href="${esc(p.park4night_link)}" target="_blank" rel="noopener">${icon("open-in-new")}In park4night öffnen</a></div>` : ""}
           <div class="klappen">
             ${HA ? this.steckbriefHtml(p) : ""}
             ${this.klappe("besuche", "calendar-month", "Besuche", [p.besuche ? plural(p.besuche, "Besuch", "Besuche") : "vorgemerkt", naechte ? plural(p.naechte + p.geparkt, "Nacht", "Nächte") : ""].filter(Boolean).join(" · "), this.besucheHtml(p))}
             ${this.klappe("ort", "map-marker", "Ort", esc(p.koordinaten), `<dl class="werte"><dt>Koordinaten</dt><dd><button class="kopierbar" data-koordinaten title="In die Zwischenablage kopieren">${esc(p.koordinaten)}${icon("content-copy")}</button></dd>
               ${p.umkreis_km > UMKREIS_KM ? `<dt>Umkreis</dt><dd>${String(p.umkreis_km).replace(".", ",")} km</dd>` : ""}</dl>
               <div class="knoepfe"><a class="knopf flach" href="https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(5)},${p.lon.toFixed(5)}" target="_blank" rel="noopener">${icon("google-maps")}Google Maps</a>
-              <a class="knopf flach" href="${esc(p.apple)}" target="_blank" rel="noopener">Route in Apple Karten</a></div>`)}
+              <a class="knopf flach" href="${esc(p.apple)}" target="_blank" rel="noopener">Route in Apple Karten</a>
+              ${p.park4night_link ? `<a class="knopf flach" href="${esc(p.park4night_link)}" target="_blank" rel="noopener">${icon("open-in-new")}In park4night öffnen</a>` : ""}</div>`)}
           </div>
         </div>
       </div>`;
