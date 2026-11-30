@@ -8,9 +8,10 @@
  *   Schreiben: POST <HA>/api/frag_herbert/aenderungen (Stufe 2a: Felder, Nächte) – abgleichen(): holen, Warteschlange gegen HA abgleichen
  *              (haZusammenfuehren), schicken; abgelehnt, weil HA den Platz inzwischen geändert hat → noch eine Runde
  *   Camper:    GET <HA>/api/frag_herbert/camper → { lat, lon, zeit } (Filter/Sortierung „Entfernung vom Camper“)
+ *   Steckbrief: GET <HA>/api/frag_herbert/steckbrief → { plaetze: { ID: { naechte, tmin, …, solar } } } (Anzeige „Gemessen“, offline in meta)
  */
-import { speicher, BESTAND } from "./speicher.js?v=18";
-import { platzPruefen, fotoPruefen, haZusammenfuehren, neueId } from "./plaetze.js?v=18";
+import { speicher, BESTAND } from "./speicher.js?v=19";
+import { platzPruefen, fotoPruefen, haZusammenfuehren, neueId } from "./plaetze.js?v=19";
 
 const SEITE = new URL("./", location.href).href.split(/[?#]/)[0];
 const K = { ha: "herbert-ha", zustand: "herbert-ha-zustand", bestand: "herbert-bestand", loeschen: "herbert-ha-loeschen" };
@@ -152,6 +153,15 @@ export const ha = {
   async camper() {
     const d = await (await this.holen("/api/frag_herbert/camper")).json();
     return Number.isFinite(d?.lat) && Number.isFinite(d?.lon) ? { lat: d.lat, lon: d.lon, zeit: d.zeit || null } : null;
+  },
+
+  /** Steckbrief (gemessene Werte je Platz) holen und für offline ablegen; ältere Integration ohne Endpunkt → leer. */
+  async steckbriefHolen() {
+    let d;
+    try { d = await (await this.holen("/api/frag_herbert/steckbrief")).json(); } catch (e) { if (/fehlt die Integration/.test(e.message)) d = {}; else throw e; }
+    const plaetze = d?.plaetze && typeof d.plaetze === "object" ? d.plaetze : {};
+    await speicher.metaSetzen("ha-steckbrief", { zeit: new Date().toISOString(), plaetze });
+    return plaetze;
   },
 
   /** Bild "<Foto-ID>|g" oder "|v" aus HA holen und für offline ablegen (merken=false: nicht, z. B. beim Export) → Blob oder null. */

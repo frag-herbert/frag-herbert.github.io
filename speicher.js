@@ -429,6 +429,8 @@ export const speicher = {
     await warten(s.meta.put(fq, "ha-fotos"));
   }),
   /** Aus HA geholtes Bild ablegen (Zwischenspeicher für offline). */
+  /** HA-Bestand: Bilder vom Gerät entfernen (z. B. „Fotos in voller Größe offline“ aus); sie kommen bei Bedarf wieder aus HA. */
+  bilderVergessen: (liste) => transaktion(["bilder"], "readwrite", async (s) => { for (const k of liste) s.bilder.delete(k); }),
   bildMerken: (schluessel, daten) => transaktion(["bilder"], "readwrite", (s) => warten(s.bilder.put(daten, schluessel))),
 
   /** Plätze (ohne Papierkorb) und Fotos je Bestand, ohne eine Datenbank anzulegen: { lokal, ha } mit { plaetze, fotos } oder null. */

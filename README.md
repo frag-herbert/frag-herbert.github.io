@@ -61,6 +61,10 @@ Wer eine eigene Home Assistant mit der Integration `frag_herbert` hat, kann sich
   liegen, lädt er aus HA nach, ohne sie abzulegen (`ha.bildHolen(…, { merken: false })`). Die Größe steht vorher da (`groesse` je Foto im
   Stand). „Nur Vorschauen“ schreibt `nur_vorschau: true` und keine `fotos/`; der Import nimmt dann die Vorschau als großes Bild.
 - Feld `park4night` (Platznummer oder Link auf park4night.com, `park4nightNormal` in `plaetze.js`); HA nimmt es im Änderungssatz an.
+- `…/steckbrief`: gemessene Werte je Platz, im Detail als „Gemessen“ (meta `ha-steckbrief`, offline nutzbar).
+- **Fotos offline:** Nach jedem Abgleich holt `vorabLaden` die fehlenden Vorschauen, mit „Fotos in voller Größe offline“ auch die großen
+  (Schalter in localStorage `herbert-fotos-offline`; aus = große Bilder vom Gerät, außer noch nicht hochgeladenen).
+- **Takt:** Solange die App sichtbar ist, jede Minute Abgleich (nur Änderungen) und Camper-Standort; nicht bei offenem Formular.
 - `…/camper`: Standort des Campers für „Entfernung vom Camper“ (Filter und Sortierung).
 - Nächte: `naechte` (von Hand) vor `naechte_auto` (aus den Messungen in HA) vor „Übernachtung“.
 - Test: `tools/test.py` startet `tools/server.py` mit einer HA-Attrappe (`HERBERT_HA_ATTRAPPE`).

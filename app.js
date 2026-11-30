@@ -4,23 +4,23 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=18";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=18";
-import { speicher, BESTAND, NUR_LESEN } from "./speicher.js?v=18";
-import { ha } from "./ha.js?v=18";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=18";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=18";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=18";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=18";
-import { Karte } from "./karte.js?v=18";
-import { EBENEN } from "./kartenstil.js?v=18";
-import { Blatt } from "./blatt.js?v=18";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=18";
+import { icon } from "./icons.js?v=19";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=19";
+import { speicher, BESTAND, NUR_LESEN } from "./speicher.js?v=19";
+import { ha } from "./ha.js?v=19";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=19";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=19";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=19";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=19";
+import { Karte } from "./karte.js?v=19";
+import { EBENEN } from "./kartenstil.js?v=19";
+import { Blatt } from "./blatt.js?v=19";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=19";
 
-const VERSION = "0.16.0";
+const VERSION = "0.17.0";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, nur lesen (KONZEPT-WEBAPP.md 12.2.1)
-const HA_NEU_MIN = 10; // so lange nach dem letzten Holen holt die App beim Zurückkehren erneut
+const HA_TAKT_S = 60; // Abgleich mit HA, solange die App sichtbar ist (nur Änderungen: auf dem Pi ca. 13 ms, ca. 11 KB)
 const ERINNERN_TAGE = TESTVERSION ? 7 : 14; // Backup-Erinnerung frühestens so lange nach dem letzten Backup
 
 // Symbole = Namen aus icons.js (Material Design Icons, wie in der HA-Karte)
@@ -128,13 +128,19 @@ const app = {
     if (this.haFehler) this.meldung(this.haFehler, true);
     if (HA) this.haHolen(true);
     this.camperHolen();
-    setInterval(() => { if (document.visibilityState === "visible") this.camperHolen(); }, 5 * 60000); // Camper kann umparken
+    // Solange sichtbar: jede Minute Camper-Standort und (HA-Bestand) Änderungen aus HA; nicht während ein Formular offen ist
+    const takt = () => {
+      if (document.visibilityState !== "visible" || !navigator.onLine) return;
+      this.camperHolen();
+      if (HA && !this.formularOffen() && Date.now() - (this.haZuletzt || 0) > (HA_TAKT_S - 5) * 1000) this.haHolen(true);
+    };
+    setInterval(takt, HA_TAKT_S * 1000);
     const nachladen = () => {
       if (document.visibilityState !== "visible") return;
       this.laden();
       this.standortHolen();
       this.camperHolen();
-      if (HA && Date.now() - (this.haZuletzt || 0) > HA_NEU_MIN * 60000) this.haHolen(true);
+      if (HA && Date.now() - (this.haZuletzt || 0) > HA_TAKT_S * 1000) this.haHolen(true);
     };
     document.addEventListener("visibilitychange", nachladen);
     this.standortHolen();
@@ -160,6 +166,7 @@ const app = {
   async laden() {
     try {
       this.daten = await quelle.daten();
+      if (HA) this.steckbriefe = (await speicher.meta("ha-steckbrief").catch(() => null))?.plaetze || {};
       this.hinweisWaehlen();
       // Leeres Buch: am Handy ganz aufziehen, sonst lägen die Knöpfe unter dem Rand
       if (!this.daten.plaetze.length && !this.blatt.breit && !this.willkommenGezeigt) { this.willkommenGezeigt = true; this.blatt.setzen("voll"); }
@@ -482,6 +489,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
 
   async menueZeichnen() {
     const d = $("#menue"), korb = this.daten?.papierkorb || [];
+    this.offlineInfo = HA ? await this.offlineZaehlen().catch(() => null) : null;
     let belegt = "", dauerhaft = null;
     try { const s = await navigator.storage?.estimate?.(); if (s) belegt = `${(s.usage / 1048576).toFixed(1).replace(".", ",")} MB belegt`; } catch (e) { /* egal */ }
     try { dauerhaft = await navigator.storage?.persisted?.(); } catch (e) { /* unbekannt */ }
@@ -555,6 +563,9 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         <button data-bestand="lokal" class="${HA ? "" : "an"}">Auf diesem Gerät</button><button data-bestand="ha" class="${HA ? "an" : ""}">Home Assistant</button></div></div>
       <div><div class="ueber">Home Assistant</div><div class="block">
         ${HA ? zeile(`${plural(n, "Platz", "Plätze")} aus Home Assistant`, `${stand}. Alles, was du hier änderst, geht beim nächsten Abgleich nach Home Assistant.`, `<button class="knopf flach" id="m-ha-holen" ${ha.verbunden ? "" : "disabled"}>Abgleichen</button>`) : ""}
+        ${HA && this.offlineInfo ? (({ n: nf, v, g, bytes }) => zeile("Fotos offline", `${v} von ${nf} Vorschauen auf diesem Gerät${this.vorabStand ? ` · ${this.vorabStand}` : ""}`, "")
+          + `<label class="zeile"><span>Fotos in voller Größe offline<small>${g} von ${nf} auf diesem Gerät${bytes ? `, alle zusammen etwa ${(bytes / 1048576).toFixed(0)} MB` : ""}. Sonst lädt die App ein großes Foto erst beim Ansehen.</small></span>
+            <input type="checkbox" class="schalter" id="m-fotos-offline" ${this.fotosOffline() ? "checked" : ""} ${ha.verbunden ? "" : "disabled"}></label>`)(this.offlineInfo) : ""}
         ${HA ? zeile("Exportieren", "Die Plätze aus Home Assistant als Datei, mit oder ohne Fotos, oder als KML.", `<button class="knopf flach" id="m-backup" ${n ? "" : "disabled"}>Exportieren</button>`) : ""}
         ${HA && ha.verbunden ? zeile("Plätze von diesem Gerät übernehmen", "Einmalig: deine Plätze aus „Auf diesem Gerät“ mit Vorschau nach Home Assistant.", `<button class="knopf flach" id="m-ha-lokal">Übernehmen</button>`) : ""}
         ${ha.verbunden ? zeile("Verbunden", esc(ha.adresse), `<button class="knopf flach" id="m-ha-abmelden">Abmelden</button>`)
@@ -564,6 +575,8 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     const k = (id, fn) => { const b = d.querySelector(id); if (b) b.onclick = fn; };
     k("#m-ha-verbinden", () => this.haVerbindenZeigen());
     k("#m-ha-lokal", () => this.haLokalUebernehmen());
+    const fo = d.querySelector("#m-fotos-offline");
+    if (fo) fo.onchange = () => this.fotosOfflineSetzen(fo.checked);
     k("#m-ha-holen", async (e) => { e.currentTarget.disabled = true; await this.haHolen(); if ($("#menue").open) this.menueZeichnen(); });
     k("#m-ha-abmelden", async () => {
       const offen = Object.keys((await speicher.meta("ha-warteschlange").catch(() => null)) || {}).length;
@@ -601,9 +614,11 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     try {
       const offen = Object.keys(this.daten?.offen || {}).length + (this.daten?.fotosOffen || 0);
       const z = offen ? await ha.abgleichen() : await ha.standHolen();
+      await ha.steckbriefHolen().catch(() => {}); // Zusatz: ohne Steckbrief bleibt der zuletzt geholte
       this.haZuletzt = Date.now();
       this.haFehlerZeit = 0;
       await this.laden();
+      this.vorabLaden();
       if (still) return;
       if (offen) this.meldung(z.fehler.length ? `Nicht übernommen: ${z.fehler[0]}` : z.offen ? `${plural(z.geschickt, "Änderung", "Änderungen")} übertragen, ${z.offen} offen` : `${plural(z.geschickt, "Änderung", "Änderungen")} in Home Assistant übernommen`, !!z.fehler.length);
       else this.meldung(z.art === "ganz" ? `${plural(z.plaetze, "Platz", "Plätze")} aus Home Assistant geholt` : z.plaetze ? `${plural(z.plaetze, "Platz", "Plätze")} geändert` : "Aktuell – nichts Neues in Home Assistant");
@@ -1296,6 +1311,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
           ${aktiv ? `<div><div class="ueber">In der Nähe</div><div class="merkmale">${aktiv}</div></div>` : ""}
           ${p.park4night_link ? `<div class="knoepfe"><a class="knopf flach" href="${esc(p.park4night_link)}" target="_blank" rel="noopener">${icon("open-in-new")}In park4night öffnen</a></div>` : ""}
           <div class="klappen">
+            ${HA ? this.steckbriefHtml(p) : ""}
             ${this.klappe("besuche", "calendar-month", "Besuche", [p.besuche ? plural(p.besuche, "Besuch", "Besuche") : "vorgemerkt", naechte ? plural(p.naechte + p.geparkt, "Nacht", "Nächte") : ""].filter(Boolean).join(" · "), this.besucheHtml(p))}
             ${this.klappe("ort", "map-marker", "Ort", esc(p.koordinaten), `<dl class="werte"><dt>Koordinaten</dt><dd><button class="kopierbar" data-koordinaten title="In die Zwischenablage kopieren">${esc(p.koordinaten)}${icon("content-copy")}</button></dd>
               ${p.umkreis_km > UMKREIS_KM ? `<dt>Umkreis</dt><dd>${String(p.umkreis_km).replace(".", ",")} km</dd>` : ""}</dl>
@@ -1304,6 +1320,78 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
           </div>
         </div>
       </div>`;
+  },
+
+  /** „Gemessen“ (nur HA-Bestand): Solar-Ausbeute und je Jahreszeit, Verbrauch, Nachttemperatur aus dem Steckbrief von HA – wie in der Pi-Webapp. */
+  steckbriefHtml(p) {
+    const s = this.steckbriefe?.[p.id] || {};
+    const grad = (t) => `${t.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} °C`;
+    const wh = (w) => `${Math.round(w).toLocaleString("de-DE")} Wh`;
+    const zeile = (name, wert, basis) => `<dt>${name}</dt><dd>${wert}<small>${basis}</small></dd>`;
+    const zeilen = [], kurz = [];
+    const jz = Object.entries(s.solar?.jahreszeiten || {}).filter(([, w]) => typeof w?.wh === "number");
+    if (typeof s.solar?.ausbeute === "number") {
+      const basis = typeof s.solar.messungen === "number" ? plural(s.solar.messungen, "Messung", "Messungen") : plural(s.solar.tage || 0, "Tag", "Tage");
+      kurz.push(`Solar ${s.solar.ausbeute} %`);
+      zeilen.push(zeile("Solar-Ausbeute", `${s.solar.ausbeute} %${s.solar.stufe ? ` · ${esc(s.solar.stufe)}` : ""}`, basis),
+        `<span class="balken ${esc(s.solar.stufe || "")}"><i style="width:${Math.min(100, Math.max(0, s.solar.ausbeute))}%"></i></span>`);
+    }
+    if (jz.length) {
+      const monat = new Date().getMonth() + 1;
+      const jetzt = [11, 12, 1, 2].includes(monat) ? "Winter" : [5, 6, 7, 8].includes(monat) ? "Sommer" : "Übergang";
+      jz.sort(([a], [b]) => (b === jetzt) - (a === jetzt));
+      if (!kurz.length) kurz.push(`Solar Ø ${wh(jz[0][1].wh)}`);
+      for (const [name, w] of jz) zeilen.push(zeile(`Solar ${esc(name)}`, `Ø ${wh(w.wh)} je Tag`, plural(w.t || 0, "Tag", "Tage")));
+    }
+    if (s.verbrauch_tage) zeilen.push(zeile("Verbrauch", `Ø ${wh(s.verbrauch_wh / s.verbrauch_tage)} je Tag`, plural(s.verbrauch_tage, "Tag", "Tage")));
+    if (s.naechte && typeof s.tmin === "number") {
+      zeilen.push(zeile("Nacht außen", `Ø ${grad(s.tmin_summe / s.naechte)}`, `kälteste ${grad(s.tmin)} · ${plural(s.naechte, "Nacht", "Nächte")}`));
+      kurz.push(`nachts Ø ${Math.round(s.tmin_summe / s.naechte)} °C`);
+    }
+    if (!kurz.length && s.verbrauch_tage) kurz.push(`Ø ${wh(s.verbrauch_wh / s.verbrauch_tage)}`);
+    return zeilen.length ? this.klappe("steckbrief", "white-balance-sunny", "Gemessen", kurz.join(" · "), `<dl class="werte" id="steckbrief">${zeilen.join("")}</dl>`) : "";
+  },
+
+  // ------------------------------------------------------------ Fotos offline (HA-Bestand)
+
+  fotosOffline() { try { return localStorage.getItem("herbert-fotos-offline") === "1"; } catch (e) { return false; } },
+
+  /** Was liegt auf dem Gerät? → { n, v, g, bytes } (für die Einstellungen). */
+  async offlineZaehlen() {
+    const da = await speicher.bildSchluessel().catch(() => new Set()), { fotos } = await speicher.alles();
+    return { n: fotos.length, v: fotos.filter((f) => da.has(`${f.id}|v`)).length, g: fotos.filter((f) => da.has(`${f.id}|g`)).length,
+      bytes: fotos.reduce((s, f) => s + (f.groesse || 0), 0) };
+  },
+
+  /**
+   * HA-Bestand: Vorschauen aller Fotos aufs Gerät holen, mit „Fotos in voller Größe offline“ auch die großen. Nacheinander im Hintergrund;
+   * der erste Netzfehler beendet den Lauf, der nächste Abgleich macht weiter.
+   */
+  async vorabLaden() {
+    if (!HA || !ha.verbunden || !navigator.onLine || this.vorabLaeuft) return;
+    this.vorabLaeuft = true;
+    try {
+      const { fotos } = await speicher.alles(), da = await speicher.bildSchluessel();
+      const liste = [...fotos.map((f) => `${f.id}|v`), ...(this.fotosOffline() ? fotos.map((f) => `${f.id}|g`) : [])].filter((k) => !da.has(k));
+      for (const [i, k] of liste.entries()) {
+        if (k.endsWith("|g") && !this.fotosOffline()) break; // inzwischen ausgeschaltet
+        this.vorabStand = `lädt ${i + 1} von ${liste.length}`;
+        if (i % 5 === 0) this.vorabAnzeigen();
+        await ha.bildHolen(k);
+      }
+    } catch (e) { /* offline oder HA weg: beim nächsten Abgleich weiter */ }
+    finally { this.vorabLaeuft = false; this.vorabStand = ""; this.vorabAnzeigen(); }
+  },
+  vorabAnzeigen() { if ($("#menue").open && $("#m-fotos-offline")) this.menueZeichnen(); },
+
+  /** Schalter „Fotos in voller Größe offline“: an → laden; aus → große Bilder vom Gerät (außer noch nicht hochgeladenen). */
+  async fotosOfflineSetzen(an) {
+    try { localStorage.setItem("herbert-fotos-offline", an ? "1" : "0"); } catch (e) { /* gesperrt */ }
+    if (an) { this.vorabLaden(); return this.menueZeichnen(); }
+    const warten = new Set(((await speicher.meta("ha-fotos").catch(() => null))?.hoch || []).map((x) => x.id));
+    const weg = [...(await speicher.bildSchluessel())].filter((k) => k.endsWith("|g") && !warten.has(k.slice(0, -2)));
+    await speicher.bilderVergessen(weg);
+    this.menueZeichnen();
   },
 
   klappe(id, symbol, titel, kurz, inhalt) {
