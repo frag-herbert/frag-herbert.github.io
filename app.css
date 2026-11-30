@@ -116,6 +116,9 @@ body.mit-detail #uebersicht { display: none; }
 #sortrichtung .i { width: 18px; height: 18px; }
 .sortierung select { field-sizing: content; border: 0; background: none; -webkit-appearance: none; appearance: none; color: inherit; font-weight: 600; padding: 6px 2px; text-align: right; text-align-last: right; }
 .jahr { padding: 14px 16px 4px; font: 700 13px var(--rund); color: var(--grau); }
+/* Bei Filter/Suche: Treffer sichtbar vom Platz „Der Camper steht hier“ abgesetzt */
+.jahr.auswahl { display: flex; align-items: center; gap: 6px; margin: 12px 14px 0; padding: 12px 2px 4px; border-top: 1px solid var(--linie); }
+.jahr.auswahl .i { width: 16px; height: 16px; flex: none; }
 .platz { position: relative; display: flex; align-items: center; gap: 13px; margin: 0 6px; padding: 9px 8px 9px 10px; border-radius: 18px; text-decoration: none; color: inherit; }
 .platz:hover, .platz.markiert { background: var(--flaeche2); }
 .bild { position: relative; flex: none; width: 66px; height: 66px; border-radius: 16px; overflow: hidden; display: grid; place-items: center; color: var(--farbe); background: color-mix(in srgb, var(--farbe) 15%, var(--flaeche)); }
@@ -143,6 +146,7 @@ body.mit-detail #uebersicht { display: none; }
 /* Hier steht der Camper gerade: oben, hervorgehoben */
 .platz.jetzt { margin: 10px 14px 2px; padding: 11px 10px 11px 12px; background: var(--hier-zart); }
 .platz.jetzt .zeile2 { color: var(--auf-hier); }
+.platz.jetzt .sterne .i.aus { color: color-mix(in srgb, var(--auf-hier) 28%, transparent); }
 
 /* ---------------------------------------------------------------- Knöpfe */
 .knopf { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 14px; background: var(--flaeche2); color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap; }

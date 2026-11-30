@@ -4,20 +4,20 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=20";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=20";
-import { speicher, BESTAND, NUR_LESEN } from "./speicher.js?v=20";
-import { ha } from "./ha.js?v=20";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=20";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=20";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=20";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=20";
-import { Karte } from "./karte.js?v=20";
-import { EBENEN } from "./kartenstil.js?v=20";
-import { Blatt } from "./blatt.js?v=20";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=20";
+import { icon } from "./icons.js?v=21";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=21";
+import { speicher, BESTAND, NUR_LESEN } from "./speicher.js?v=21";
+import { ha } from "./ha.js?v=21";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=21";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=21";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=21";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=21";
+import { Karte } from "./karte.js?v=21";
+import { EBENEN } from "./kartenstil.js?v=21";
+import { Blatt } from "./blatt.js?v=21";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=21";
 
-const VERSION = "0.17.1";
+const VERSION = "0.17.2";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, nur lesen (KONZEPT-WEBAPP.md 12.2.1)
 const HA_TAKT_S = 60; // Abgleich mit HA, solange die App sichtbar ist (nur Änderungen: auf dem Pi ca. 13 ms, ca. 11 KB)
@@ -1188,15 +1188,18 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     const liste = this.gefiltert(), gesamt = this.daten.plaetze.length;
     $("#zaehler").textContent = liste.length === gesamt ? plural(gesamt, "Stellplatz", "Stellplätze") : `${liste.length} von ${gesamt} Stellplätzen`;
     const gefiltert = this.filterZahl() || this.ansicht.text.trim();
-    const hier = !gefiltert && this.platz(this.hierId());
+    // Platz, an dem der Camper (ohne HA: das Gerät) gerade steht: immer oben, in jeder Sortierung und auch bei Filter und Suche.
+    // Bei Filter/Suche trennt eine Überschrift die Treffer davon ab – der Platz oben gehört nicht unbedingt dazu.
+    const hier = this.platz(this.hierId());
     let jahr = null;
     const zeilen = liste.filter((p) => p.id !== hier?.id).map((p) => {
       const j = this.ansicht.sort !== "zuletzt" ? null : p.vorgemerkt ? "Vorgemerkt" : new Date(p.letzter_besuch).getFullYear();
       const kopf = j && j !== jahr && !gefiltert ? `<div class="jahr">${(jahr = j)}</div>` : "";
       return kopf + this.zeileHtml(p);
     }).join("");
-    const html = !gesamt ? this.willkommenHtml() : (hier ? this.zeileHtml(liste.find((p) => p.id === hier.id), true) : "") + (zeilen ||
-      (hier ? "" : `<div class="leer">Keine Stellplätze für diese Auswahl.<button class="knopf zart" data-zuruecksetzen>Suche und Filter zurücksetzen</button></div>`));
+    const trenner = hier && gefiltert ? `<div class="jahr auswahl">${icon("tune-variant")}${liste.length ? `${plural(liste.length, "Treffer", "Treffer")} für deine Auswahl${liste.some((p) => p.id === hier.id) ? ", der Platz oben ist dabei" : ""}` : "Deine Auswahl"}</div>` : "";
+    const keine = `<div class="leer">Keine Stellplätze für diese Auswahl.<button class="knopf zart" data-zuruecksetzen>Suche und Filter zurücksetzen</button></div>`;
+    const html = !gesamt ? this.willkommenHtml() : (hier ? this.zeileHtml(hier, true) : "") + trenner + (zeilen || (liste.length ? "" : keine));
     // Nur bei echten Änderungen neu setzen: sonst flackern die Bilder und die Rollposition springt
     if (html !== this.listeHtml) {
       this.listeHtml = html;
