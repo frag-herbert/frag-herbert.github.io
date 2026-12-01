@@ -2,10 +2,10 @@
  * Datenschicht: liest und schreibt die lokale Datenbank (speicher.js) und liefert der Oberfläche fertige Plätze (plaetze.js).
  * Im Bestand „ha“ (Kopie aus Home Assistant, nur lesen) kommen fehlende Bilder bei Bedarf aus HA (ha.js).
  */
-import { speicher, BESTAND } from "./speicher.js?v=24";
-import { ha } from "./ha.js?v=24";
-import { aufbereiten, neuerBesuch, neuerPlatz, neueId, platzBei, setzen, jetztIso, lokal, PAPIERKORB_TAGE } from "./plaetze.js?v=24";
-import { laenderLaden, landVon, landSuchen } from "./laender.js?v=24";
+import { speicher, BESTAND } from "./speicher.js?v=26";
+import { ha } from "./ha.js?v=26";
+import { aufbereiten, neuerBesuch, neuerPlatz, neueId, platzBei, setzen, jetztIso, lokal, PAPIERKORB_TAGE } from "./plaetze.js?v=26";
+import { laenderLaden, landVon, landSuchen } from "./laender.js?v=26";
 
 export const APP_URL = new URL("./", location.href).href.split(/[?#]/)[0];
 export const SPEICHER = { ansicht: "herbert-ansicht", hinweise: "herbert-hinweise" };

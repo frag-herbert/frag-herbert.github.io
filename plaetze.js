@@ -2,11 +2,11 @@
  * Plätze, Besuche, Nächte: reine Rechenregeln ohne Oberfläche und ohne Datenbank.
  *
  * Platz: { id, name, land, lat, lon, umkreis_km, art, preis (€, null = unbekannt, 51 = über 50), bewertung 0–5, notiz,
- *   strom … toilette (bool), aktivitaeten [], gepflegt, park4night (Platznummer oder Link, "" = keiner), titelfoto, besuche [], angelegt, zeiten { Feld: Zeitpunkt der letzten
+ *   strom … toilette (bool), aktivitaeten [], gepflegt, vorgemerkt („Will ich hin“, von Hand; seit 0.20 – vorher galt jeder Platz ohne Besuch als
+ *   vorgemerkt), park4night (Platznummer oder Link, "" = keiner), titelfoto, besuche [], angelegt, zeiten { Feld: Zeitpunkt der letzten
  *   Änderung }, geloescht (Zeitpunkt | null) }. „zeiten“ dient dem Zusammenführen: je Feld gewinnt die letzte Änderung.
  * Besuch: { id, ankunft, abfahrt | null, ganztags, naechte { JJJJ-MM-TT: "aussen" }, t, weg }. Nacht = Datum des Abends; ohne
  *   Eintrag zählt sie als Übernachtung, "aussen" = über Nacht geparkt. t = letzte Änderung, weg = gelöscht (bleibt als Merker).
- * Ein Platz ohne Besuche ist „vorgemerkt“.
  */
 export const PREIS_MAX = 51;
 export const UMKREIS_KM = 0.3;
@@ -14,7 +14,7 @@ export const PAPIERKORB_TAGE = 30;
 export const ARTEN_NAMEN = ["Parkplatz", "Natur", "Stellplatz", "Campingplatz"];
 export const AUSSTATTUNG_KEYS = ["strom", "entsorgung", "wasser", "dusche", "muell", "toilette"];
 export const AKTIVITAET_KEYS = ["klettern_indoor", "klettern_outdoor", "wandern", "laufen", "schwimmen_outdoor", "schwimmbad_sauna", "fitness", "skatepark", "pumptrack"];
-export const FELDER = ["name", "land", "lat", "lon", "umkreis_km", "art", "preis", "bewertung", "notiz", ...AUSSTATTUNG_KEYS, "aktivitaeten", "gepflegt", "park4night", "titelfoto", "geloescht"];
+export const FELDER = ["name", "land", "lat", "lon", "umkreis_km", "art", "preis", "bewertung", "notiz", ...AUSSTATTUNG_KEYS, "aktivitaeten", "gepflegt", "vorgemerkt", "park4night", "titelfoto", "geloescht"];
 
 export const jetztIso = () => new Date().toISOString();
 export const neueId = () => (crypto.randomUUID ? crypto.randomUUID()
@@ -39,7 +39,7 @@ export function platzBei(plaetze, lat, lon) {
 export function neuerPlatz({ lat, lon, name = "", land = "", besuche = [] }) {
   const t = jetztIso();
   const p = { id: neueId(), name, land, lat, lon, umkreis_km: UMKREIS_KM, art: "", preis: null, bewertung: 0, notiz: "",
-    ...Object.fromEntries(AUSSTATTUNG_KEYS.map((k) => [k, false])), aktivitaeten: [], gepflegt: false, park4night: "", titelfoto: null, geloescht: null,
+    ...Object.fromEntries(AUSSTATTUNG_KEYS.map((k) => [k, false])), aktivitaeten: [], gepflegt: false, vorgemerkt: false, park4night: "", titelfoto: null, geloescht: null,
     besuche, angelegt: t };
   p.zeiten = Object.fromEntries(FELDER.map((k) => [k, t]));
   return p;
@@ -106,7 +106,7 @@ export function aufbereiten(p, fotos) {
   const eigene = fotos.filter((f) => f.platz === p.id).sort((a, b) => (a.aufnahme || "").localeCompare(b.aufnahme || "") || a.id.localeCompare(b.id));
   const titel = eigene.find((f) => f.id === p.titelfoto) || eigene[0];
   return { ...p, name: p.name || "Ohne Namen", besuche_liste: liste, besuche: liste.length, naechte: summe("naechte"), geparkt: summe("geparkt"),
-    letzter_besuch: liste.at(-1)?.ankunft || null, vorgemerkt: !liste.length,
+    letzter_besuch: liste.at(-1)?.ankunft || null, vorgemerkt: p.vorgemerkt === true, // fehlt in Daten vor 0.20 → nicht vorgemerkt
     koordinaten: k.replace(",", ", "), google: `https://www.google.com/maps/dir/?api=1&destination=${k}`, apple: `https://maps.apple.com/?daddr=${k}`,
     fotoliste: eigene.map((f) => ({ name: f.id, foto: `${f.id}|g`, vorschau: `${f.id}|v`, hoch: f.hoehe > f.breite })),
     park4night: p.park4night || "", park4night_link: park4nightLink(p.park4night), fotos: eigene.length,
@@ -204,7 +204,7 @@ export function platzPruefen(x) {
   const p = { id: x.id, name: text(x.name, 100), land: text(x.land, 3), lat: x.lat, lon: x.lon, umkreis_km: zahl(x.umkreis_km, 0.05, 20, UMKREIS_KM),
     art: ARTEN_NAMEN.includes(x.art) ? x.art : "", preis: zahl(x.preis, 0, PREIS_MAX, null), bewertung: Math.round(zahl(x.bewertung, 0, 5, 0)),
     notiz: text(x.notiz, 20000), ...Object.fromEntries(AUSSTATTUNG_KEYS.map((k) => [k, x[k] === true])),
-    aktivitaeten: AKTIVITAET_KEYS.filter((k) => Array.isArray(x.aktivitaeten) && x.aktivitaeten.includes(k)), gepflegt: x.gepflegt === true,
+    aktivitaeten: AKTIVITAET_KEYS.filter((k) => Array.isArray(x.aktivitaeten) && x.aktivitaeten.includes(k)), gepflegt: x.gepflegt === true, vorgemerkt: x.vorgemerkt === true,
     park4night: park4nightNormal(text(x.park4night, 300)), titelfoto: istId(x.titelfoto) ? x.titelfoto : null, geloescht: zeitpunkt(x.geloescht), angelegt: t0,
     zeiten: Object.fromEntries(FELDER.map((k) => [k, zeitpunkt(x.zeiten?.[k]) || t0])), besuche: [] };
   for (const b of Array.isArray(x.besuche) ? x.besuche.slice(0, 5000) : []) {

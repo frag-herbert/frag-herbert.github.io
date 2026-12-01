@@ -44,6 +44,15 @@ Tester haben echte Daten in ihrem Browser. Jede neue Version muss Datenbank und 
   eines Feldes, Fassung erhöhen; ältere Fassungen werden weiter eingelesen. Ein Backup aus einer neueren Fassung lehnt die App mit Hinweis ab.
 - Vor jeder Veröffentlichung: `tools/uebergang.py <zuletzt veröffentlichter Commit>`.
 
+## Besuche und Übernachtungen, „Will ich hin“
+
+- **Besuche und Übernachtungen** sind ohne Home Assistant zuerst aus (Einstellungen → Erweitert, localStorage `herbert-besuche`);
+  wer schon einmal mit HA verbunden war, hat sie an; im HA-Bestand sind sie immer an. Aus heißt nur ausgeblendet: Besuche bleiben
+  in der Datenbank und im Backup und sind nach dem Einschalten wieder da. Ohne Besuche gibt es die Sortierungen „Zuletzt besucht“,
+  „Übernachtungen“ und „Besuche“ nicht (wirksam ist dann „Zuletzt angelegt“), keine Besuche bei Import und „Ich bin gerade hier“.
+- **„Will ich hin“** (Feld `vorgemerkt`, seit 0.20.0) setzt man von Hand im Formular. Vorher galt jeder Platz ohne Besuch als vorgemerkt;
+  das Feld fehlt in älteren Daten und Backups und heißt dann „nicht vorgemerkt“. Im HA-Bestand gibt es das Feld nicht.
+
 ## Home Assistant (optional)
 
 Wer eine eigene Home Assistant mit der Integration `frag_herbert` hat, kann sich unter Einstellungen → Home Assistant verbinden.

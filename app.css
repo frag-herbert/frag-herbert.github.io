@@ -135,6 +135,12 @@ body.mit-detail #uebersicht { display: none; }
 .name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .etikett { flex: none; border-radius: 7px; padding: 1px 7px; font: 600 12px/1.5 var(--rund); background: var(--offen-zart); color: var(--auf-offen); }
 .etikett.hier { background: var(--hier-zart); color: var(--auf-hier); }
+.etikett.merk { display: inline-flex; align-items: center; gap: 3px; background: var(--zart); color: var(--auf-zart); }
+.etikett.merk .i { width: 13px; height: 13px; }
+/* Formular: „Will ich hin“ als Schalterzeile */
+.merkzeile { background: var(--flaeche2); border-radius: 14px; padding: 8px 14px; min-height: 0; }
+.merkzeile > span:first-child { display: block; }
+.merkzeile > span .i { display: inline-block; vertical-align: -4px; width: 18px; height: 18px; margin-right: 6px; color: var(--akzent); }
 .zeile1, .zeile2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .zeile1 { display: flex; align-items: center; gap: 9px; margin-top: 2px; }
 .zeile1 .art { display: inline-flex; align-items: center; gap: 5px; color: var(--farbe); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
