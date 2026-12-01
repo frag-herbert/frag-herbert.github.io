@@ -10,6 +10,12 @@ In der App: Einstellungen → Lizenzen (Text in `info.js`).
 | MapLibre GL JS 5.24 | `maplibre/` | BSD-3-Clause, © MapLibre contributors, © Mapbox – Volltext in [`maplibre/LICENSE.txt`](maplibre/LICENSE.txt) |
 | Material Design Icons (@mdi/svg 7.4.47), nur die verwendeten Pfade | `icons.js` | Apache License 2.0, © Pictogrammers – <https://pictogrammers.com/docs/general/license/> |
 
+## Daten im Repo
+
+| Bestandteil | Ort | Lizenz |
+|---|---|---|
+| Ländergrenzen, Natural Earth 5.1.2 „Admin 0 – Countries“ 1:10m, vereinfacht mit `tools/laender.py` | `laender.json` | gemeinfrei – <https://www.naturalearthdata.com/about/terms-of-use/> |
+
 ## Karten (zur Laufzeit geladen, nicht im Repo)
 
 Die Quellen des sichtbaren Ausschnitts nennt die Karte unten rechts (`kartenstil.js`).

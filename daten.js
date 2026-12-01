@@ -2,9 +2,10 @@
  * Datenschicht: liest und schreibt die lokale Datenbank (speicher.js) und liefert der Oberfläche fertige Plätze (plaetze.js).
  * Im Bestand „ha“ (Kopie aus Home Assistant, nur lesen) kommen fehlende Bilder bei Bedarf aus HA (ha.js).
  */
-import { speicher, BESTAND } from "./speicher.js?v=23";
-import { ha } from "./ha.js?v=23";
-import { aufbereiten, neuerBesuch, neuerPlatz, neueId, platzBei, setzen, jetztIso, lokal, PAPIERKORB_TAGE } from "./plaetze.js?v=23";
+import { speicher, BESTAND } from "./speicher.js?v=24";
+import { ha } from "./ha.js?v=24";
+import { aufbereiten, neuerBesuch, neuerPlatz, neueId, platzBei, setzen, jetztIso, lokal, PAPIERKORB_TAGE } from "./plaetze.js?v=24";
+import { laenderLaden, landVon, landSuchen } from "./laender.js?v=24";
 
 export const APP_URL = new URL("./", location.href).href.split(/[?#]/)[0];
 export const SPEICHER = { ansicht: "herbert-ansicht", hinweise: "herbert-hinweise" };
@@ -16,12 +17,18 @@ const POSITION_GENAU_M = 200;
 const adressen = new Map(); // Bildschlüssel → Promise<blob:-Adresse>
 
 export const quelle = {
+  laenderLaden: () => laenderLaden().catch(() => {}),
   async daten() {
     const { plaetze, fotos } = await speicher.alles();
     const grenze = new Date(Date.now() - PAPIERKORB_TAGE * 864e5).toISOString();
     // vermerkt: kommt aus alten Backups nicht zurück. Im HA-Bestand räumt HA selbst auf
     if (BESTAND === "lokal") for (const p of plaetze) if (p.geloescht && p.geloescht < grenze) await speicher.platzEntfernen(p.id, true);
     const da = plaetze.filter((p) => !p.geloescht).map((p) => aufbereiten(p, fotos));
+    // Ohne gespeichertes Land (ältere Plätze, Importe ohne Land): aus den Koordinaten, nur zur Anzeige; gespeichert wird es mit dem Formular
+    if (da.some((p) => !p.land)) {
+      await laenderLaden().catch(() => {});
+      for (const p of da) if (!p.land) p.land = landVon(p.lat, p.lon);
+    }
     const korb = plaetze.filter((p) => p.geloescht && p.geloescht >= grenze).sort((a, b) => b.geloescht.localeCompare(a.geloescht)).map((p) => ({ id: p.id, name: p.name || "Ohne Namen", geloescht: p.geloescht }));
     if (BESTAND === "ha") {
       const fq = (await speicher.meta("ha-fotos")) || { hoch: [], weg: [] };
@@ -32,7 +39,7 @@ export const quelle = {
 
   // ------------------------------------------------------------ Plätze
   async anlegen({ lat, lon, besuch }) {
-    const p = neuerPlatz({ lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6, besuche: besuch ? [neuerBesuch(besuch)] : [] });
+    const p = neuerPlatz({ lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6, land: await landSuchen(lat, lon), besuche: besuch ? [neuerBesuch(besuch)] : [] });
     if (BESTAND === "ha") {
       // In HA gibt es keine Plätze ohne Besuch; ID = Minute der Ankunft wie bei der Erkennung auf dem Pi (falls frei)
       if (!p.besuche.length) throw new Error("Plätze in Home Assistant brauchen einen Besuch.");
@@ -51,11 +58,12 @@ export const quelle = {
   bei: (plaetze, lat, lon) => platzBei(plaetze, lat, lon),
 
   // ------------------------------------------------------------ Import
-  /** Kandidaten (import.js) als neue, noch nicht gespeicherte Plätze; geschrieben wird nach dem Abgleich (abgleich.js). */
+  /** Kandidaten (import.js) als neue, noch nicht gespeicherte Plätze; geschrieben wird nach dem Abgleich (abgleich.js).
+   *  Ohne Land in der Datei: aus den Koordinaten (Grenzen vorher mit laenderLaden holen). */
   kandidatenAlsPlaetze(kandidaten, { besuche, art }) {
     return kandidaten.map((k) => {
       const b = besuche && k.datum ? [neuerBesuch({ ankunft: `${k.datum}T12:00`, abfahrt: `${k.abfahrt || k.datum}T12:00`, ganztags: true })] : [];
-      const p = neuerPlatz({ lat: Math.round(k.lat * 1e6) / 1e6, lon: Math.round(k.lon * 1e6) / 1e6, name: k.name, land: k.land, besuche: b });
+      const p = neuerPlatz({ lat: Math.round(k.lat * 1e6) / 1e6, lon: Math.round(k.lon * 1e6) / 1e6, name: k.name, land: k.land || landVon(k.lat, k.lon), besuche: b });
       return Object.assign(p, { notiz: k.notiz, art: k.art || art, preis: k.preis, bewertung: k.bewertung, gepflegt: !!(k.art || art) }, Object.fromEntries(k.merkmale.map((m) => [m, true])));
     });
   },

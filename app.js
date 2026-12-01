@@ -4,20 +4,21 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=23";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=23";
-import { speicher, BESTAND } from "./speicher.js?v=23";
-import { ha } from "./ha.js?v=23";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=23";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=23";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=23";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=23";
-import { Karte } from "./karte.js?v=23";
-import { EBENEN } from "./kartenstil.js?v=23";
-import { Blatt } from "./blatt.js?v=23";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=23";
+import { icon } from "./icons.js?v=24";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=24";
+import { speicher, BESTAND } from "./speicher.js?v=24";
+import { ha } from "./ha.js?v=24";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=24";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=24";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=24";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=24";
+import { Karte } from "./karte.js?v=24";
+import { EBENEN } from "./kartenstil.js?v=24";
+import { Blatt } from "./blatt.js?v=24";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=24";
+import { landName, landSuchen } from "./laender.js?v=24";
 
-const VERSION = "0.18.0";
+const VERSION = "0.19.0";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, Änderungen gehen zurück nach HA (KONZEPT-WEBAPP.md 12.2.1)
 const HA_TAKT_S = 60; // Abgleich mit HA, solange die App sichtbar ist (nur Änderungen: auf dem Pi ca. 13 ms, ca. 11 KB)
@@ -48,7 +49,7 @@ const SORTIERUNG = {
 // Ohne Wert (kein Besuch, Entfernung unbekannt, Preis unbekannt) stehen in beiden Richtungen hinten
 const OHNE_WERT = { zuletzt: (p) => !p.letzter_besuch, entfernung: (p) => p._km === null || p._km === undefined, preis: (p) => p.preis === null || p.preis === undefined };
 const ENTFERNUNG_FILTER = [[0, "alle"], [5, "bis 5 km"], [10, "bis 10 km"], [25, "bis 25 km"], [50, "bis 50 km"], [100, "bis 100 km"], [250, "bis 250 km"]];
-const FILTER_LEER = { arten: [], ausstattung: [], aktivitaeten: [], maxPreis: -1, minSterne: 0, unbeschrieben: false, vorgemerkt: false, maxKm: 0, ohneNotiz: false };
+const FILTER_LEER = { arten: [], laender: [], ausstattung: [], aktivitaeten: [], maxPreis: -1, minSterne: 0, unbeschrieben: false, vorgemerkt: false, maxKm: 0, ohneNotiz: false };
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (z) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[z]));
@@ -416,7 +417,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
 
   filterZahl() {
     const a = this.ansicht;
-    return a.arten.length + a.ausstattung.length + a.aktivitaeten.length + (a.maxPreis >= 0) + (a.minSterne > 0) + a.unbeschrieben + !!a.vorgemerkt + (a.maxKm > 0) + !!a.ohneNotiz;
+    return a.arten.length + a.laender.length + a.ausstattung.length + a.aktivitaeten.length + (a.maxPreis >= 0) + (a.minSterne > 0) + a.unbeschrieben + !!a.vorgemerkt + (a.maxKm > 0) + !!a.ohneNotiz;
   },
 
   chip(gruppe, wert, text, an, stil = "") {
@@ -439,6 +440,11 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     const gruppe = (titel, inhalt) => `<div><div class="ueber">${titel}</div><div class="chips">${inhalt}</div></div>`;
     d.innerHTML = `<div class="f-kopf"><h2 tabindex="-1" autofocus>Filter</h2><button class="rund" data-zu aria-label="Schließen">${icon("close")}</button></div><div class="f-rollen">` +
       gruppe("Art", ARTEN.map(([t, s]) => this.chip("arten", t, icon(s) + t, a.arten.includes(t), artFarbe(t))).join("")) +
+      (() => { // Land: erst ab zwei Ländern (oder wenn noch eines gewählt ist)
+        const l = this.laenderZaehlen().filter(([c]) => c);
+        for (const c of a.laender) if (!l.some(([x]) => x === c)) l.push([c, 0]);
+        return l.length > 1 || a.laender.length ? gruppe("Land", l.map(([c, n]) => this.chip("laender", c, `${esc(landName(c))}<span class="anzahl">${n}</span>`, a.laender.includes(c))).join("")) : "";
+      })() +
       gruppe("Preis pro Nacht", PREIS_FILTER.map(([w, t]) => this.chip("preis", w, t, a.maxPreis === w)).join("")) +
       gruppe("Bewertung", [0, 2, 3, 4, 5].map((n) => this.chip("sterne", n, n ? `${icon("star")}${n === 5 ? "5" : `ab ${n}`}` : "alle", a.minSterne === n)).join("")) +
       gruppe("Ausstattung", AUSSTATTUNG.map(([k, t, s]) => this.chip("ausstattung", k, icon(s) + t, a.ausstattung.includes(k))).join("")) +
@@ -457,7 +463,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     const b = e.target.closest("[data-gruppe]");
     if (!b) return;
     const a = this.ansicht, { gruppe, wert } = b.dataset;
-    if (["arten", "ausstattung", "aktivitaeten"].includes(gruppe)) a[gruppe] = a[gruppe].includes(wert) ? a[gruppe].filter((x) => x !== wert) : [...a[gruppe], wert];
+    if (["arten", "laender", "ausstattung", "aktivitaeten"].includes(gruppe)) a[gruppe] = a[gruppe].includes(wert) ? a[gruppe].filter((x) => x !== wert) : [...a[gruppe], wert];
     else if (gruppe === "preis") a.maxPreis = Number(wert);
     else if (gruppe === "sterne") a.minSterne = Number(wert);
     else if (gruppe === "kostenlos") a.maxPreis = a.maxPreis === 0 ? -1 : 0;
@@ -858,6 +864,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     try { r = await dateiLesen(datei); } catch (e) { return this.importFehler(e.message); }
     if (r.backup) return this.einspielenZeigen(datei);
     const { plaetze: bestand } = await speicher.alles();
+    await quelle.laenderLaden(); // Land aus den Koordinaten, wo die Datei keines nennt
     let tauschen = false, besuche = false, art = "", eintraege, aus, antworten;
     const mitDatum = r.kandidaten.some((k) => k.datum), ohneArt = r.kandidaten.some((k) => !k.art);
     // Ohne IDs und Änderungszeiten zählt nur der Ort. Treffer im Umkreis bleiben abgewählt, außer gleicher Name ≤ 30 m (füllt nur leere Felder).
@@ -1164,9 +1171,9 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     const vergleich = SORTIERUNG[a.sort]?.[1] || SORTIERUNG.zuletzt[1], ohne = OHNE_WERT[a.sort] || (() => false), dreh = a.richtung === "ab" ? -1 : 1;
     return (this.daten?.plaetze || []).map((p) => ({ ...p, _km: ort ? km(ort[0], ort[1], p.lat, p.lon) : null }))
       .filter((p) =>
-        (!text || [p.name, p.land, p.art, p.notiz, preisText(p.preis), ...AKTIVITAETEN.filter(([k]) => (p.aktivitaeten || []).includes(k)).map(([, t]) => t)]
+        (!text || [p.name, p.land, landName(p.land), p.art, p.notiz, preisText(p.preis), ...AKTIVITAETEN.filter(([k]) => (p.aktivitaeten || []).includes(k)).map(([, t]) => t)]
           .join(" ").toLowerCase().includes(text)) &&
-        (!a.arten.length || a.arten.includes(p.art)) &&
+        (!a.arten.length || a.arten.includes(p.art)) && (!a.laender.length || a.laender.includes(p.land)) &&
         a.ausstattung.every((k) => p[k]) &&
         a.aktivitaeten.every((k) => (p.aktivitaeten || []).includes(k)) &&
         (a.maxPreis < 0 || (p.preis !== null && p.preis !== undefined && p.preis <= a.maxPreis)) &&
@@ -1238,7 +1245,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       <div class="text">
         <div class="name"><span>${esc(p.name)}</span>${this.daten?.offen?.[p.id] ? `<span class="etikett offen-ha">nicht in HA</span>` : p.gepflegt ? "" : `<span class="etikett">Unbeschrieben</span>`}</div>
         <div class="zeile1">${p.art && p.titelbild ? `<span class="art" role="img" title="${esc(p.art)}" aria-label="${esc(p.art)}">${icon(artName(p.art))}</span>` : ""}${sterneHtml(p.bewertung || 0)}${preis ? `<span class="${p.preis === 0 ? "frei" : ""}">${preis}</span>` : ""}</div>
-        <div class="zeile2">${jetzt ? (ha.verbunden && this.camper ? "Der Camper steht hier" : "Du bist gerade hier") : teile.join(" · ")}${p.land && p.land !== "DE" ? ` · ${esc(p.land)}` : ""}</div>
+        <div class="zeile2">${jetzt ? (ha.verbunden && this.camper ? "Der Camper steht hier" : "Du bist gerade hier") : teile.join(" · ")}${p.land && p.land !== this.heimLand() ? ` · ${esc(p.land)}` : ""}</div>
       </div>
       <span class="nav-knopf" role="link" data-nav="${esc(p.google)}" title="Navigation mit Google Maps" aria-label="Navigation">${icon("directions")}</span></a>`;
   },
@@ -1256,6 +1263,18 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
   // ------------------------------------------------------------ Details
 
   platz(id) { return this.daten?.plaetze.find((p) => p.id === id); },
+
+  /** Land der meisten Plätze: steht in der Liste nicht eigens dabei (die übrigen mit Ländercode). */
+  heimLand() {
+    if (this.heimVon !== this.daten) { this.heimVon = this.daten; this.heim = this.laenderZaehlen()[0]?.[0] || ""; }
+    return this.heim;
+  },
+  /** Länder der Plätze, häufigste zuerst → [[Code, Anzahl], …] */
+  laenderZaehlen() {
+    const n = {};
+    for (const p of this.daten?.plaetze || []) if (p.land) n[p.land] = (n[p.land] || 0) + 1;
+    return Object.entries(n).sort((a, b) => b[1] - a[1] || landName(a[0]).localeCompare(landName(b[0]), "de"));
+  },
 
   /** Platz, an dem man gerade ist: mit HA der Platz des Campers (wie in der Pi-Webapp), sonst der dieses Geräts. */
   hierOrt() { return ha.verbunden && this.camper ? [this.camper.lat, this.camper.lon] : this.hier; },
@@ -1306,7 +1325,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     return `
       <div class="d-kopf" style="${artFarbe(p.art)}"><div class="d-titel"><h1>${esc(p.name)}</h1>
         <div class="d-meta">${p.art ? `<span class="art">${icon(artName(p.art))}${esc(p.art)}</span>` : ""}${p.bewertung ? sterneHtml(p.bewertung) : ""}${hier ? `<span class="etikett hier">Du bist hier</span>` : ""}
-          ${[p.land && p.land !== "DE" ? esc(p.land) : "", entf].filter(Boolean).map((t) => `<span>${t}</span>`).join("")}</div></div>
+          ${[p.land ? esc(landName(p.land)) : "", entf].filter(Boolean).map((t) => `<span>${t}</span>`).join("")}</div></div>
         <button class="rund nur-voll" data-menue title="Einstellungen" aria-label="Einstellungen">${icon("cog-outline")}</button>
         <a class="rund" href="#/" title="Schließen" aria-label="Details schließen">${icon("close")}</a></div>
       <div class="aktionen">
@@ -1607,8 +1626,8 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       if (neu) return this.aktion(() => quelle.entfernen(p.id), k, "#/");
       location.hash = platzLink(p.id);
     }));
-    ziel.querySelector("#speichern").onclick = (e) => {
-      const d = new FormData(f);
+    ziel.querySelector("#speichern").onclick = async (e) => {
+      const knopf = e.currentTarget, d = new FormData(f); // nach await ist e.currentTarget leer
       const daten = {
         name: d.get("name").trim(), land, art: d.get("art") || "",
         preis: unbekannt.checked ? null : Number(regler.value),
@@ -1621,9 +1640,9 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       if (p4n && !daten.park4night) return this.meldung("park4night: bitte die Platznummer oder einen Link von park4night.com eintragen.", true);
       const ort = koordinatenLesen(d.get("koordinaten"));
       if (!ort) return this.meldung("Ort: bitte Koordinaten eintragen, z. B. 47.6553, 11.3610.", true);
-      if (km(p.lat, p.lon, ort.lat, ort.lon) >= 0.001) Object.assign(daten, { lat: Math.round(ort.lat * 1e6) / 1e6, lon: Math.round(ort.lon * 1e6) / 1e6 });
+      if (km(p.lat, p.lon, ort.lat, ort.lon) >= 0.001) Object.assign(daten, { lat: Math.round(ort.lat * 1e6) / 1e6, lon: Math.round(ort.lon * 1e6) / 1e6, land: (await landSuchen(ort.lat, ort.lon)) || land });
       this.frisch = null;
-      this.aktion(() => quelle.speichern(p.id, daten), e.currentTarget, platzLink(p.id));
+      this.aktion(() => quelle.speichern(p.id, daten), knopf, platzLink(p.id));
     };
     ziel.querySelector("#loeschen").onclick = async (e) => {
       const knopf = e.currentTarget;

@@ -31,16 +31,26 @@ export class Blatt {
   /** Höhe der Seite. Nicht innerHeight: das schrumpft auf dem iPhone mit der Tastatur, und das Blatt rutschte darunter. */
   get seite() { return document.body.clientHeight; }
 
+  /**
+   * Tastatur offen (iPhone und iPad): den verdeckten Teil unten freihalten – im Blatt als Innenabstand, bei einem offenen Fenster
+   * (Platz anlegen, Home Assistant, Löschen …) wird das Fenster über die Tastatur gehoben und niedriger. Danach das Feld in die Mitte.
+   */
   tastatur() {
     const v = window.visualViewport, w = this.o.wurzel, feld = document.activeElement;
-    const tippt = !this.breit && feld?.matches?.("textarea, input[type=text], input[type=search]") && w.contains(feld);
-    const verdeckt = v && tippt ? Math.max(0, Math.round(this.seite - v.offsetTop - v.height)) : 0;
+    const tippt = feld?.matches?.("textarea, input:not([type]), input[type=text], input[type=search], input[type=url], input[type=email], input[type=number], input[type=tel]");
+    const ziel = !tippt ? null : feld.closest("dialog[open]") || (w.contains(feld) ? w : null);
+    const verdeckt = v && ziel ? Math.max(0, Math.round(this.seite - v.offsetTop - v.height)) : 0;
     const neu = verdeckt > 80 ? verdeckt : 0;
-    if (neu === (this.frei || 0)) return;
+    if (neu === (this.frei || 0) && ziel === this.freiIn) return;
+    // Vorher angepasstes Element zurücksetzen
+    if (this.freiIn === w) { w.style.paddingBottom = ""; w.classList.remove("tastatur"); }
+    else if (this.freiIn) { this.freiIn.style.marginBottom = ""; this.freiIn.style.maxHeight = ""; }
     this.frei = neu;
-    w.style.paddingBottom = neu ? `${neu}px` : "";
-    w.classList.toggle("tastatur", !!neu);
-    if (neu) requestAnimationFrame(() => feld.scrollIntoView({ block: "center" }));
+    this.freiIn = neu ? ziel : null;
+    if (!neu) return;
+    if (ziel === w) { w.style.paddingBottom = `${neu}px`; w.classList.add("tastatur"); }
+    else { ziel.style.marginBottom = `${neu}px`; ziel.style.maxHeight = `${Math.round(v.height - 12)}px`; }
+    requestAnimationFrame(() => feld.scrollIntoView({ block: "center" }));
   }
 
   get breit() { return BREIT.matches; }

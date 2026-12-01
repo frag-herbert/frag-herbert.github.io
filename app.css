@@ -103,6 +103,8 @@ body.mit-detail #uebersicht { display: none; }
 .chip .i { width: 17px; height: 17px; color: var(--farbe, var(--grau)); }
 .chip.an { background: var(--farbe, var(--akzent)); border-color: transparent; color: var(--auf-akzent); font-weight: 600; }
 .chip.an .i { color: inherit; }
+.chip .anzahl { color: var(--grau); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.chip.an .anzahl { color: inherit; opacity: 0.8; }
 .zahl { display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--offen); color: #2b1c00; font-size: 12px; font-weight: 700; }
 #hinweis, #update { margin: 12px 14px 0; padding: 10px 12px; border-radius: 14px; font-size: 13.5px; background: var(--offen-zart); color: var(--auf-offen); display: flex; gap: 10px; align-items: center; }
 #hinweis.fehler { background: var(--warn-zart); color: var(--warn); }

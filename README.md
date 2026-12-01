@@ -15,6 +15,7 @@ gesichert wird mit einer Backup-Datei. Ohne Build-Werkzeug, ohne Fremdskripte (M
 | `import.js` | GPX, KML/KMZ, GeoJSON, Google Takeout, CSV, Fotos mit GPS → geprüfte Vorschau, rückgängig machbar |
 | `ha.js` | Verbindung zu Home Assistant: Anmeldung, Stand holen, Änderungen schicken, Bilder (siehe unten) |
 | `info.js` | Texte Datenschutz und Lizenzen (Einstellungen) |
+| `laender.js`, `laender.json` | Land zu Koordinaten ohne Netz (Natural Earth, erzeugt mit `tools/laender.py`); lädt erst bei Bedarf |
 | `sw.js` | Offline: App-Dateien, angesehene Kartenkacheln |
 
 ```bash

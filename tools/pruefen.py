@@ -10,13 +10,13 @@ lies = lambda n: open(os.path.join(W, n), encoding="utf-8").read()
 fehler, angaben = [], {}
 QUELLEN = ["index.html", "sw.js"] + sorted(f for f in os.listdir(W) if f.endswith(".js") and f != "sw.js")
 for n in QUELLEN:
-    for datei, v in re.findall(r'["\'(](?:\./)?([a-z0-9/.-]+\.(?:js|css|png))\?v=([\d.]+)', lies(n)):
+    for datei, v in re.findall(r'["\'(](?:\./)?([a-z0-9/.-]+\.(?:js|json|css|png))\?v=([\d.]+)', lies(n)):
         angaben.setdefault(datei, {}).setdefault(v, []).append(n)
 for datei, v in angaben.items():
     if len(v) > 1:
         fehler.append(f"{datei}: verschiedene Versionen {v}")
 app = {u.split("?")[0] for u in re.findall(r'"([^"]+)"', re.search(r"const APP = \[(.*?)\];", lies("sw.js"), re.S).group(1))}
-for datei in sorted(f for f in os.listdir(W) if re.search(r"\.(js|css|png|webmanifest)$", f) and f != "sw.js"):
+for datei in sorted(f for f in os.listdir(W) if re.search(r"\.(js|json|css|png|webmanifest)$", f) and f != "sw.js"):
     if datei not in app:
         fehler.append(f"{datei} fehlt in sw.js APP")
 for a in app - {"./"}:

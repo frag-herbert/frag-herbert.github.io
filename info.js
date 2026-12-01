@@ -21,6 +21,7 @@ export const DATENSCHUTZ = `
     keine Statistik, keine Werbung und keine Cookies.</p>
   <p>Daten verlassen das Gerät nur, wenn du selbst ein Backup oder einen Export speicherst oder teilst. Wohin, entscheidest du.</p>
   <p><b>Standort:</b> wird nur auf dem Gerät verwendet (Entfernungen, „Hier“, neuer Platz) und nirgends hingeschickt.
+    Auch das Land eines Platzes bestimmt die App auf dem Gerät, mit mitgelieferten Grenzen.
     <b>Fotos:</b> werden beim Speichern verkleinert; Aufnahmeort und andere Angaben in der Datei fallen dabei weg.</p>
   <h3>Wer etwas mitbekommt</h3>
   <p>Beim Laden der App und der Kartenausschnitte sehen die folgenden Anbieter, wie bei jeder Webseite, deine IP-Adresse, den Browser und
@@ -39,6 +40,8 @@ export const LIZENZEN = `
   <h3>Enthaltene Software</h3>
   <p><b>MapLibre GL JS</b> – © MapLibre contributors, © Mapbox; BSD-3-Clause (${a("maplibre/LICENSE.txt", "Lizenztext")})<br>
     <b>Material Design Icons</b> – © Pictogrammers; ${a("https://pictogrammers.com/docs/general/license/", "Apache License 2.0")}</p>
+  <h3>Daten in der App</h3>
+  <p><b>Ländergrenzen</b> ${a("https://www.naturalearthdata.com", "Natural Earth")} (gemeinfrei), vereinfacht – zum Bestimmen des Landes eines Platzes, ohne Netz</p>
   <h3>Karten</h3>
   <p><b>Kartendaten</b> © ${a("https://www.openstreetmap.org/copyright", "OpenStreetMap-Mitwirkende")} (ODbL)<br>
     <b>Grundkarte</b> ${a("https://openfreemap.org", "OpenFreeMap")}, ${a("https://openmaptiles.org", "OpenMapTiles")}; Schrift Noto Sans (SIL Open Font License)<br>
