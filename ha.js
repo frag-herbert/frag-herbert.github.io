@@ -10,8 +10,8 @@
  *   Camper:    GET <HA>/api/frag_herbert/camper → { lat, lon, zeit } (Filter/Sortierung „Entfernung vom Camper“)
  *   Steckbrief: GET <HA>/api/frag_herbert/steckbrief → { plaetze: { ID: { naechte, tmin, …, solar } } } (Anzeige „Gemessen“, offline in meta)
  */
-import { speicher, BESTAND } from "./speicher.js?v=26";
-import { platzPruefen, fotoPruefen, haZusammenfuehren, neueId } from "./plaetze.js?v=26";
+import { speicher, BESTAND } from "./speicher.js?v=27";
+import { platzPruefen, fotoPruefen, haZusammenfuehren, neueId } from "./plaetze.js?v=27";
 
 const SEITE = new URL("./", location.href).href.split(/[?#]/)[0];
 const K = { ha: "herbert-ha", zustand: "herbert-ha-zustand", bestand: "herbert-bestand", loeschen: "herbert-ha-loeschen" };

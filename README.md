@@ -53,6 +53,10 @@ Tester haben echte Daten in ihrem Browser. Jede neue Version muss Datenbank und 
 - **„Will ich hin“** (Feld `vorgemerkt`, seit 0.20.0) setzt man von Hand im Formular. Vorher galt jeder Platz ohne Besuch als vorgemerkt;
   das Feld fehlt in älteren Daten und Backups und heißt dann „nicht vorgemerkt“. Im HA-Bestand gibt es das Feld nicht.
 
+- **Aktivitäten ausblenden** (Einstellungen → Aktivitäten, localStorage `herbert-aktivitaeten-aus`, Liste der ausgeblendeten
+  Schlüssel): betrifft nur Formular, Details, Filter und Suche. Die Daten behalten alle bekannten Aktivitäten; beim Speichern
+  bleiben ausgeblendete, wie sie waren. Neu in 0.21.0: Aktivität `fahrrad`, Ausstattung `waschmaschine` (auch in HA).
+
 ## Home Assistant (optional)
 
 Wer eine eigene Home Assistant mit der Integration `frag_herbert` hat, kann sich unter Einstellungen → Home Assistant verbinden.

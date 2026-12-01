@@ -4,21 +4,21 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=26";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=26";
-import { speicher, BESTAND } from "./speicher.js?v=26";
-import { ha } from "./ha.js?v=26";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=26";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=26";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=26";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=26";
-import { Karte } from "./karte.js?v=26";
-import { EBENEN } from "./kartenstil.js?v=26";
-import { Blatt } from "./blatt.js?v=26";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=26";
-import { landName, landSuchen } from "./laender.js?v=26";
+import { icon } from "./icons.js?v=27";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=27";
+import { speicher, BESTAND } from "./speicher.js?v=27";
+import { ha } from "./ha.js?v=27";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=27";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=27";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=27";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=27";
+import { Karte } from "./karte.js?v=27";
+import { EBENEN } from "./kartenstil.js?v=27";
+import { Blatt } from "./blatt.js?v=27";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=27";
+import { landName, landSuchen } from "./laender.js?v=27";
 
-const VERSION = "0.20.0";
+const VERSION = "0.21.0";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, Änderungen gehen zurück nach HA (KONZEPT-WEBAPP.md 12.2.1)
 const HA_TAKT_S = 60; // Abgleich mit HA, solange die App sichtbar ist (nur Änderungen: auf dem Pi ca. 13 ms, ca. 11 KB)
@@ -28,10 +28,11 @@ const ERINNERN_TAGE = TESTVERSION ? 7 : 14; // Backup-Erinnerung frühestens so 
 const ARTEN = [["Parkplatz", "parking"], ["Natur", "pine-tree"], ["Stellplatz", "rv-truck"], ["Campingplatz", "tent"]];
 const ART_SYMBOL = Object.fromEntries(ARTEN);
 const AUSSTATTUNG = [["strom", "Strom", "power-plug"], ["entsorgung", "Entsorgung", "water-sync"], ["wasser", "Wasser", "water-pump"],
-  ["dusche", "Dusche", "shower-head"], ["muell", "Müll", "trash-can-outline"], ["toilette", "Toilette", "toilet"]];
+  ["dusche", "Dusche", "shower-head"], ["muell", "Müll", "trash-can-outline"], ["toilette", "Toilette", "toilet"], ["waschmaschine", "Waschmaschine", "washing-machine"]];
 const AKTIVITAETEN = [["klettern_indoor", "Klettern/Bouldern (indoor)", "wall"], ["klettern_outdoor", "Klettern/Bouldern (outdoor)", "image-filter-hdr"],
   ["wandern", "Wandern", "hiking"], ["laufen", "Laufen", "run"], ["schwimmen_outdoor", "Schwimmen (outdoor)", "swim"],
-  ["schwimmbad_sauna", "Schwimmbad/Sauna", "pool"], ["fitness", "Fitness", "dumbbell"], ["skatepark", "Skatepark", "skateboarding"], ["pumptrack", "Pumptrack", "bike-fast"]];
+  ["schwimmbad_sauna", "Schwimmbad/Sauna", "pool"], ["fitness", "Fitness", "dumbbell"], ["skatepark", "Skatepark", "skateboarding"], ["pumptrack", "Pumptrack", "bike-fast"],
+  ["fahrrad", "Fahrrad", "bike"]];
 const artName = (art) => ART_SYMBOL[art] || "map-marker";
 const artFarbe = (art) => `--farbe: var(--art-${ART_SYMBOL[art] ? art : ""})`;
 const PREIS_FILTER = [[-1, "alle"], [0, "kostenlos"], [5, "bis 5 €"], [10, "bis 10 €"], [15, "bis 15 €"], [20, "bis 20 €"], [30, "bis 30 €"], [50, "bis 50 €"]];
@@ -429,6 +430,9 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     try { const w = localStorage.getItem("herbert-besuche"); if (w !== null) return w === "1"; } catch (e) { /* gesperrt */ }
     return !!ha.adresse;
   },
+  /** Sichtbare Aktivitäten: in den Einstellungen abwählbare (localStorage „herbert-aktivitaeten-aus“). Nur ausgeblendet: die Daten behalten alle. */
+  aktivitaetenAus() { try { const w = JSON.parse(localStorage.getItem("herbert-aktivitaeten-aus")); return Array.isArray(w) ? w : []; } catch (e) { return []; } },
+  aktivitaeten() { const aus = this.aktivitaetenAus(); return AKTIVITAETEN.filter(([k]) => !aus.includes(k)); },
   besucheSetzen(an) { try { localStorage.setItem("herbert-besuche", an ? "1" : "0"); } catch (e) { /* gesperrt */ } },
   /** Wirksame Sortierung: ohne Besuche statt „Zuletzt besucht“ & Co. „Zuletzt angelegt“ (die Wahl bleibt gemerkt). */
   sortierung() { const s = SORTIERUNG[this.ansicht.sort] ? this.ansicht.sort : "zuletzt"; return !this.besucheAn() && NUR_MIT_BESUCHEN.includes(s) ? "neu" : s; },
@@ -470,7 +474,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       gruppe("Preis pro Nacht", PREIS_FILTER.map(([w, t]) => this.chip("preis", w, t, a.maxPreis === w)).join("")) +
       gruppe("Bewertung", [0, 2, 3, 4, 5].map((n) => this.chip("sterne", n, n ? `${icon("star")}${n === 5 ? "5" : `ab ${n}`}` : "alle", a.minSterne === n)).join("")) +
       gruppe("Ausstattung", AUSSTATTUNG.map(([k, t, s]) => this.chip("ausstattung", k, icon(s) + t, a.ausstattung.includes(k))).join("")) +
-      gruppe("In der Nähe", AKTIVITAETEN.map(([k, t, s]) => this.chip("aktivitaeten", k, icon(s) + t, a.aktivitaeten.includes(k))).join("")) +
+      gruppe("In der Nähe", this.aktivitaeten().map(([k, t, s]) => this.chip("aktivitaeten", k, icon(s) + t, a.aktivitaeten.includes(k))).join("")) +
       gruppe("Entfernung", ENTFERNUNG_FILTER.map(([w, t]) => this.chip("km", w, t, a.maxKm === w)).join("") +
         (ha.verbunden ? this.chip("bezug", "geraet", `${icon("cellphone")}von diesem Gerät`, a.bezug !== "camper") + this.chip("bezug", "camper", `${icon("rv-truck")}vom Camper`, a.bezug === "camper") : "")) +
       (a.maxKm && !this.bezugsort() ? `<p class="grau klein">${a.bezug === "camper" ? "Der Standort des Campers ist noch nicht bekannt." : "Der Standort dieses Geräts ist nicht bekannt."} Bis dahin gilt der Entfernungsfilter nicht.</p>` : "") +
@@ -541,6 +545,9 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       ${ha.adresse || HA ? this.abschnitt("ha", "Home Assistant", ha.verbunden ? "verbunden" : "nicht angemeldet", this.haAnbindungHtml(zeile)) : ""}
       ${!korb.length ? "" : ha.verbunden ? this.abschnitt("korb", `Papierkorb (${PAPIERKORB_TAGE} Tage)`, plural(korb.length, "Platz", "Plätze"), korbHtml)
         : `<div><div class="ueber">Papierkorb (${PAPIERKORB_TAGE} Tage)</div>${korbHtml}</div>`}
+      ${this.abschnitt("aktivitaeten", "Aktivitäten", `${this.aktivitaeten().length} von ${AKTIVITAETEN.length} sichtbar`, `<div class="block" id="m-aktivitaeten">
+        <p class="grau klein">Welche Aktivitäten „In der Nähe“ in Formular, Details und Filter erscheinen. Ausblenden löscht nichts: Eingetragene bleiben gespeichert.</p>
+        ${AKTIVITAETEN.map(([k, t, s]) => `<label class="zeile wahlzeile">${icon(s)}<span>${t}</span><input type="checkbox" class="schalter" data-akt="${k}" ${this.aktivitaetenAus().includes(k) ? "" : "checked"}></label>`).join("")}</div>`)}
       <div><div class="ueber">App</div><div class="block">
         <div class="zeile"><span>${TESTVERSION ? "Testversion" : "Version"} ${VERSION}<small id="m-updatestand">Wird bei jedem Start geprüft${this.updateGeprueft ? `, zuletzt ${uhrzeit(new Date(this.updateGeprueft).toISOString())}` : ""}.</small></span>
           <button class="knopf flach" id="m-update">Nach Update suchen</button></div>
@@ -593,6 +600,15 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       this.zeichnen();
       this.meldung(e.target.checked ? "Besuche und Übernachtungen sind an." : "Besuche und Übernachtungen sind ausgeblendet – nichts gelöscht.");
     };
+    d.querySelectorAll("[data-akt]").forEach((x) => (x.onchange = () => {
+      const aus = [...d.querySelectorAll("[data-akt]")].filter((y) => !y.checked).map((y) => y.dataset.akt);
+      try { localStorage.setItem("herbert-aktivitaeten-aus", JSON.stringify(aus)); } catch (e) { /* gesperrt */ }
+      this.ansicht.aktivitaeten = this.ansicht.aktivitaeten.filter((k) => !aus.includes(k)); // kein unsichtbarer Filter
+      this.merken();
+      d.querySelector('[data-m="aktivitaeten"] .kurz').textContent = `${AKTIVITAETEN.length - aus.length} von ${AKTIVITAETEN.length} sichtbar`;
+      this.listeHtml = this.detailHtml = null;
+      this.zeichnen();
+    }));
     $("#m-reparieren").onclick = async () => {
       if (await this.frage({ titel: "App-Dateien neu laden?", text: "Die App wird frisch geladen. Plätze, Fotos und Karten bleiben erhalten.", knopf: "Neu laden" })) this.appNeuLaden();
     };
@@ -1221,7 +1237,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     const sort = this.sortierung(), vergleich = SORTIERUNG[sort][1], ohne = OHNE_WERT[sort] || (() => false), dreh = a.richtung === "ab" ? -1 : 1;
     return (this.daten?.plaetze || []).map((p) => ({ ...p, _km: ort ? km(ort[0], ort[1], p.lat, p.lon) : null }))
       .filter((p) =>
-        (!text || [p.name, p.land, landName(p.land), p.art, p.notiz, preisText(p.preis), ...AKTIVITAETEN.filter(([k]) => (p.aktivitaeten || []).includes(k)).map(([, t]) => t)]
+        (!text || [p.name, p.land, landName(p.land), p.art, p.notiz, preisText(p.preis), ...this.aktivitaeten().filter(([k]) => (p.aktivitaeten || []).includes(k)).map(([, t]) => t)]
           .join(" ").toLowerCase().includes(text)) &&
         (!a.arten.length || a.arten.includes(p.art)) && (!a.laender.length || a.laender.includes(p.land)) &&
         a.ausstattung.every((k) => p[k]) &&
@@ -1368,7 +1384,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
   detailInhalt(p) {
     const hier = p.id === this.hierId();
     const merkmale = AUSSTATTUNG.filter(([k]) => p[k]).map(([, t, s]) => `<span class="merkmal">${icon(s)}${t}</span>`).join("");
-    const aktiv = AKTIVITAETEN.filter(([k]) => (p.aktivitaeten || []).includes(k)).map(([, t, s]) => `<span class="merkmal akt">${icon(s)}${t}</span>`).join("");
+    const aktiv = this.aktivitaeten().filter(([k]) => (p.aktivitaeten || []).includes(k)).map(([, t, s]) => `<span class="merkmal akt">${icon(s)}${t}</span>`).join("");
     const ort = this.bezugsort(); // wie in der Liste: vom Gerät oder (mit HA, falls gewählt) vom Camper
     const entf = ort && !hier ? `${kmText(km(ort[0], ort[1], p.lat, p.lon))}${this.ansicht.bezug === "camper" && ha.verbunden ? " vom Camper" : ""}` : "";
     const fotos = [...p.fotoliste].sort((a, b) => (b.name === p.titelfoto) - (a.name === p.titelfoto));
@@ -1613,7 +1629,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
           <div class="skala"><span>0 €</span><span>25 €</span><span>&gt; 50 €</span></div>
           <label class="zeile"><span>Preis unbekannt</span><input type="checkbox" class="schalter" name="preis_unbekannt" ${ja(unbekannt)}></label></div>
         <div class="feld"><span class="ueber">Am Platz</span><div class="haken">${AUSSTATTUNG.map(([k, t, s]) => haken(k, t, s, p[k])).join("")}</div></div>
-        <div class="feld"><span class="ueber">In der Nähe</span><div class="haken">${AKTIVITAETEN.map(([k, t, s]) => haken(`akt_${k}`, t, s, (p.aktivitaeten || []).includes(k))).join("")}</div></div>
+        <div class="feld"><span class="ueber">In der Nähe</span><div class="haken">${this.aktivitaeten().map(([k, t, s]) => haken(`akt_${k}`, t, s, (p.aktivitaeten || []).includes(k))).join("")}</div></div>
         <label class="feld"><span class="ueber">Notiz</span><textarea name="notiz">${esc(p.notiz)}</textarea></label>
         <div class="feld"><label for="f-ort" class="ueber">Ort</label><div class="ortzeile"><input type="text" id="f-ort" name="koordinaten" value="${esc(p.koordinaten)}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="f-ort-text">
           ${this.karte ? `<button type="button" class="knopf zart flach" id="f-ort-karte">${icon("map")}Auf der Karte</button>` : ""}</div><small class="grau" id="f-ort-text">Koordinaten oder Karten-Link</small></div>
@@ -1682,12 +1698,13 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       location.hash = platzLink(p.id);
     }));
     ziel.querySelector("#speichern").onclick = async (e) => {
-      const knopf = e.currentTarget, d = new FormData(f); // nach await ist e.currentTarget leer
+      const knopf = e.currentTarget, d = new FormData(f), aus = this.aktivitaetenAus(); // nach await ist e.currentTarget leer
       const daten = {
         name: d.get("name").trim(), land, art: d.get("art") || "",
         preis: unbekannt.checked ? null : Number(regler.value),
         bewertung: Number(bew.dataset.wert || 0), notiz: d.get("notiz"),
-        aktivitaeten: AKTIVITAETEN.map(([k]) => k).filter((k) => d.get(`akt_${k}`) === "on"),
+        // ausgeblendete Aktivitäten stehen nicht im Formular und bleiben, wie sie waren
+        aktivitaeten: AKTIVITAETEN.map(([k]) => k).filter((k) => (aus.includes(k) ? (p.aktivitaeten || []).includes(k) : d.get(`akt_${k}`) === "on")),
       };
       AUSSTATTUNG.forEach(([k]) => (daten[k] = d.get(k) === "on"));
       if (!HA) daten.vorgemerkt = d.get("vorgemerkt") === "on"; // „Will ich hin“ gibt es in Home Assistant nicht
