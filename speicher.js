@@ -18,7 +18,7 @@
  * Gewählt wird vor dem Laden (localStorage); umschalten = Seite neu laden.
  */
 export const BESTAND = (() => { try { return localStorage.getItem("herbert-bestand") === "ha" ? "ha" : "lokal"; } catch (e) { return "lokal"; } })();
-export const NUR_LESEN = "Das geht bei Plätzen aus Home Assistant noch nicht – bitte in der Camper-App.";
+const NUR_LESEN = "Das geht bei Plätzen aus Home Assistant nicht.";
 const NAME = BESTAND === "ha" ? "frag-herbert-ha" : "frag-herbert", FASSUNG = 1;
 const kanal = "BroadcastChannel" in window ? new BroadcastChannel(NAME) : null;
 let dbVersprechen = null;

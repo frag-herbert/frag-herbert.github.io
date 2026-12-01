@@ -13,7 +13,7 @@ gesichert wird mit einer Backup-Datei. Ohne Build-Werkzeug, ohne Fremdskripte (M
 | `backup.js`, `zip.js` | Backup erstellen, prüfen, einspielen |
 | `abgleich.js` | Abgleich eines Imports mit dem Bestand: Gruppen, Fragen, Auflösen (Regeln ohne Oberfläche) |
 | `import.js` | GPX, KML/KMZ, GeoJSON, Google Takeout, CSV, Fotos mit GPS → geprüfte Vorschau, rückgängig machbar |
-| `ha.js` | Verbindung zu Home Assistant: Anmeldung, Stand holen, Bilder (nur lesen, siehe unten) |
+| `ha.js` | Verbindung zu Home Assistant: Anmeldung, Stand holen, Änderungen schicken, Bilder (siehe unten) |
 | `info.js` | Texte Datenschutz und Lizenzen (Einstellungen) |
 | `sw.js` | Offline: App-Dateien, angesehene Kartenkacheln |
 
@@ -52,11 +52,11 @@ Wer eine eigene Home Assistant mit der Integration `frag_herbert` hat, kann sich
   Die Adresse der App muss in HA unter `cors_allowed_origins` stehen.
 - Die Plätze aus HA liegen in einer **eigenen Datenbank** (`frag-herbert-ha`); umschalten unter Einstellungen → Plätze (lädt neu).
 - `…/stand?seit=N&kennung=K` holt nur Änderungen (Stand-Nummer und Kennung in meta `ha-stand`, Stand je Platz in `ha-basis`).
-- **Schreiben (Stufe 2a):** Beschreibung und Nächte sind im HA-Bestand änderbar; jede Änderung kommt in die Warteschlange
+- **Schreiben (Stufe 2a–2e):** Beschreibung, Nächte, Besuche, Fotos, neue Plätze und Löschen sind im HA-Bestand änderbar; jede Änderung kommt in die Warteschlange
   (meta `ha-warteschlange`: je Platz Basis-Stand, geänderte Felder und Nächte). `ha.abgleichen()`: holen, Plätze mit offenen Änderungen
   gegen den neuen Stand aus HA zusammenführen (`haZusammenfuehren`: lokal geänderte Felder bleiben, außer HA hat sie danach geändert),
   dann `POST …/aenderungen` mit Vorgangs-ID (bei gleichem Inhalt dieselbe, HA spielt nichts doppelt ein). Abgelehnt, weil HA den Platz
-  inzwischen geändert hat → neue Runde. Besuche, Fotos, neue Plätze und Löschen sind im HA-Bestand noch gesperrt (`speicher.js`).
+  inzwischen geändert hat → neue Runde. Alles andere lehnt `speicher.js` im HA-Bestand ab (nur Änderungen mit `{ ha: true }`).
 - **Export im HA-Bestand** (Einstellungen → Home Assistant → Exportieren): holt vorher den Stand; große Bilder, die nicht auf dem Gerät
   liegen, lädt er aus HA nach, ohne sie abzulegen (`ha.bildHolen(…, { merken: false })`). Die Größe steht vorher da (`groesse` je Foto im
   Stand). „Nur Vorschauen“ schreibt `nur_vorschau: true` und keine `fotos/`; der Import nimmt dann die Vorschau als großes Bild.
