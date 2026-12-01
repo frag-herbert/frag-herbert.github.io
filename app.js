@@ -4,20 +4,20 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=22";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=22";
-import { speicher, BESTAND } from "./speicher.js?v=22";
-import { ha } from "./ha.js?v=22";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=22";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=22";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=22";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=22";
-import { Karte } from "./karte.js?v=22";
-import { EBENEN } from "./kartenstil.js?v=22";
-import { Blatt } from "./blatt.js?v=22";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=22";
+import { icon } from "./icons.js?v=23";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=23";
+import { speicher, BESTAND } from "./speicher.js?v=23";
+import { ha } from "./ha.js?v=23";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=23";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=23";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=23";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=23";
+import { Karte } from "./karte.js?v=23";
+import { EBENEN } from "./kartenstil.js?v=23";
+import { Blatt } from "./blatt.js?v=23";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=23";
 
-const VERSION = "0.17.3";
+const VERSION = "0.18.0";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, Änderungen gehen zurück nach HA (KONZEPT-WEBAPP.md 12.2.1)
 const HA_TAKT_S = 60; // Abgleich mit HA, solange die App sichtbar ist (nur Änderungen: auf dem Pi ca. 13 ms, ca. 11 KB)
@@ -426,8 +426,8 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
   schnellfilterZeichnen() {
     const a = this.ansicht, n = this.filterZahl(), neu = (this.daten?.plaetze || []).filter((p) => !p.gepflegt).length, vor = (this.daten?.plaetze || []).filter((p) => p.vorgemerkt).length;
     const html = `<button class="chip" id="filterknopf" aria-label="Alle Filter">${icon("tune-variant")}Filter${n ? `<span class="zahl">${n}</span>` : ""}</button>` +
-      (neu || a.unbeschrieben ? this.chip("unbeschrieben", "", `${icon("pencil")}Offen <span class="zahl">${neu}</span>`, a.unbeschrieben) : "") +
-      (vor || a.vorgemerkt ? this.chip("vorgemerkt", "", `${icon("map-marker-plus")}Vorgemerkt <span class="zahl">${vor}</span>`, a.vorgemerkt) : "") +
+      (neu || a.unbeschrieben ? this.chip("unbeschrieben", "", `${icon("pencil")}Unbeschrieben <span class="zahl">${neu}</span>`, a.unbeschrieben) : "") +
+      (vor || a.vorgemerkt ? this.chip("vorgemerkt", "", `${icon("bookmark")}Vorgemerkt <span class="zahl">${vor}</span>`, a.vorgemerkt) : "") +
       ARTEN.map(([t, s]) => this.chip("arten", t, icon(s) + t, a.arten.includes(t), artFarbe(t))).join("") +
       this.chip("kostenlos", "", "Kostenlos", a.maxPreis === 0) + this.chip("gut", "", `${icon("star")}ab 4`, a.minSterne >= 4);
     if (html !== this.schnellHtml) { this.schnellHtml = html; $("#schnellfilter").innerHTML = html; }
@@ -446,7 +446,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       gruppe("Entfernung", ENTFERNUNG_FILTER.map(([w, t]) => this.chip("km", w, t, a.maxKm === w)).join("") +
         (ha.verbunden ? this.chip("bezug", "geraet", `${icon("cellphone")}von diesem Gerät`, a.bezug !== "camper") + this.chip("bezug", "camper", `${icon("rv-truck")}vom Camper`, a.bezug === "camper") : "")) +
       (a.maxKm && !this.bezugsort() ? `<p class="grau klein">${a.bezug === "camper" ? "Der Standort des Campers ist noch nicht bekannt." : "Der Standort dieses Geräts ist nicht bekannt."} Bis dahin gilt der Entfernungsfilter nicht.</p>` : "") +
-      gruppe("Stand", this.chip("unbeschrieben", "", `${icon("pencil")}noch nicht beschrieben`, a.unbeschrieben) + this.chip("ohneNotiz", "", `${icon("note-off-outline")}ohne Notiz`, a.ohneNotiz) + this.chip("vorgemerkt", "", `${icon("map-marker-plus")}vorgemerkt, noch nicht besucht`, a.vorgemerkt)) +
+      gruppe("Stand", this.chip("unbeschrieben", "", `${icon("pencil")}unbeschrieben`, a.unbeschrieben) + this.chip("ohneNotiz", "", `${icon("note-off-outline")}ohne Notiz`, a.ohneNotiz) + this.chip("vorgemerkt", "", `${icon("bookmark")}vorgemerkt, noch nicht besucht`, a.vorgemerkt)) +
       `</div><div class="f-fuss"><button class="knopf" data-gruppe="zuruecksetzen" ${this.filterZahl() ? "" : "disabled"}>Zurücksetzen</button>
         <button class="knopf haupt" data-zu>${plural(this.gefiltert().length, "Platz", "Plätze")} anzeigen</button></div>`;
     d.querySelector(".f-rollen").scrollTop = rollen;
@@ -1236,8 +1236,8 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     return `<a class="platz ${jetzt ? "jetzt" : ""}" href="${platzLink(p.id)}" data-id="${esc(p.id)}" style="${artFarbe(p.art)}">
       <div class="bild">${p.titelbild ? `<img data-medium="${esc(p.titelbild)}" alt="" loading="lazy">` : icon(artName(p.art))}</div>
       <div class="text">
-        <div class="name"><span>${esc(p.name)}</span>${this.daten?.offen?.[p.id] ? `<span class="etikett offen-ha">nicht in HA</span>` : p.gepflegt ? "" : `<span class="etikett">Offen</span>`}</div>
-        <div class="zeile1">${p.art ? `<span class="art" role="img" title="${esc(p.art)}" aria-label="${esc(p.art)}">${icon(artName(p.art))}</span>` : ""}${sterneHtml(p.bewertung || 0)}${preis ? `<span class="${p.preis === 0 ? "frei" : ""}">${preis}</span>` : ""}</div>
+        <div class="name"><span>${esc(p.name)}</span>${this.daten?.offen?.[p.id] ? `<span class="etikett offen-ha">nicht in HA</span>` : p.gepflegt ? "" : `<span class="etikett">Unbeschrieben</span>`}</div>
+        <div class="zeile1">${p.art && p.titelbild ? `<span class="art" role="img" title="${esc(p.art)}" aria-label="${esc(p.art)}">${icon(artName(p.art))}</span>` : ""}${sterneHtml(p.bewertung || 0)}${preis ? `<span class="${p.preis === 0 ? "frei" : ""}">${preis}</span>` : ""}</div>
         <div class="zeile2">${jetzt ? (ha.verbunden && this.camper ? "Der Camper steht hier" : "Du bist gerade hier") : teile.join(" · ")}${p.land && p.land !== "DE" ? ` · ${esc(p.land)}` : ""}</div>
       </div>
       <span class="nav-knopf" role="link" data-nav="${esc(p.google)}" title="Navigation mit Google Maps" aria-label="Navigation">${icon("directions")}</span></a>`;
@@ -1321,7 +1321,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         <div class="inhalt">
           ${p.gepflegt ? "" : `<div class="aufruf">${icon("pencil")}<span>Noch nicht beschrieben</span><a class="knopf flach" href="${platzLink(p.id)}/bearbeiten">Beschreiben</a></div>`}
           <div class="fakten">
-            <div class="fakt ${p.preis === 0 ? "gut" : ""}"><b>${preisText(p.preis) || "–"}</b><span>${p.preis === 0 ? "pro Nacht" : preisText(p.preis) ? "pro Nacht" : "Preis unbekannt"}</span></div>
+            <div class="fakt ${p.preis === 0 ? "gut" : ""}"><b>${preisText(p.preis) || "?"}</b><span>${preisText(p.preis) ? "pro Nacht" : "Preis unbekannt"}</span></div>
             <div class="fakt"><b>${naechte}</b><span>${naechte === 1 ? "Nacht" : "Nächte"}${p.geparkt && !p.naechte ? " geparkt" : ""}</span></div>
             <div class="fakt ${hier ? "hier" : ""}"><b>${p.vorgemerkt ? "–" : vorZeit(p.letzter_besuch).replace(/^vor (\d+ (?:Tag|Monat)e)n$/, "$1").replace(/^vor /, "")}</b><span>${p.vorgemerkt ? "vorgemerkt" : /^vor /.test(vorZeit(p.letzter_besuch)) ? "her" : "zuletzt hier"}</span></div></div>
           ${p.notiz ? `<div><div class="notiz gekuerzt">${esc(p.notiz)}</div><button class="mehr" hidden>Mehr anzeigen</button></div>` : ""}
@@ -1541,6 +1541,8 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         <div class="feld"><span class="ueber">Am Platz</span><div class="haken">${AUSSTATTUNG.map(([k, t, s]) => haken(k, t, s, p[k])).join("")}</div></div>
         <div class="feld"><span class="ueber">In der Nähe</span><div class="haken">${AKTIVITAETEN.map(([k, t, s]) => haken(`akt_${k}`, t, s, (p.aktivitaeten || []).includes(k))).join("")}</div></div>
         <label class="feld"><span class="ueber">Notiz</span><textarea name="notiz">${esc(p.notiz)}</textarea></label>
+        <div class="feld"><label for="f-ort" class="ueber">Ort</label><div class="ortzeile"><input type="text" id="f-ort" name="koordinaten" value="${esc(p.koordinaten)}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="f-ort-text">
+          ${this.karte ? `<button type="button" class="knopf zart flach" id="f-ort-karte">${icon("map")}Auf der Karte</button>` : ""}</div><small class="grau" id="f-ort-text">Koordinaten oder Karten-Link</small></div>
         <label class="feld"><span class="ueber">park4night</span><input type="text" name="park4night" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(p.park4night || "")}" maxlength="300" placeholder="Platznummer oder Link aus park4night"></label>
         <button type="button" class="knopf warnung" id="loeschen">${icon("trash-can-outline")}Platz löschen</button>
       </form></div>
@@ -1585,6 +1587,19 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       bew.querySelectorAll(".s").forEach((s) => s.classList.toggle("an", Number(s.dataset.n) <= Number(n)));
     };
     const land = p.land;
+    // Ort: Koordinaten eintippen oder auf der Karte wählen; gespeichert wird erst mit „Speichern“
+    const ortFeld = f.querySelector('[name="koordinaten"]'), ortText = ziel.querySelector("#f-ort-text");
+    const ortNeu = () => {
+      const k = koordinatenLesen(ortFeld.value), m = k ? Math.round(km(p.lat, p.lon, k.lat, k.lon) * 1000) : 0;
+      ortText.classList.toggle("fehlertext", !k);
+      ortText.textContent = !k ? "Darin sind keine Koordinaten." : m < 1 ? "Koordinaten oder Karten-Link" : `Wird um ${m < 1000 ? `${m} m` : kmText(m / 1000)} verschoben.`;
+    };
+    ortFeld.oninput = ortNeu;
+    const ortKarte = ziel.querySelector("#f-ort-karte");
+    if (ortKarte) ortKarte.onclick = () => {
+      const start = koordinatenLesen(ortFeld.value) || p;
+      this.waehlenZeigen({ start, danach: "voll", fertig: (lat, lon) => { ortFeld.value = `${lat.toFixed(5)}, ${lon.toFixed(5)}`; ortNeu(); } });
+    };
     // Abbrechen bei einem gerade angelegten Platz ohne Fotos: wieder entfernen, damit nichts Leeres zurückbleibt
     ziel.querySelectorAll("[data-abbrechen]").forEach((k) => (k.onclick = async () => {
       const neu = this.frisch === p.id && !this.platz(p.id)?.fotos;
@@ -1604,6 +1619,9 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       const p4n = d.get("park4night").trim();
       daten.park4night = park4nightNormal(p4n);
       if (p4n && !daten.park4night) return this.meldung("park4night: bitte die Platznummer oder einen Link von park4night.com eintragen.", true);
+      const ort = koordinatenLesen(d.get("koordinaten"));
+      if (!ort) return this.meldung("Ort: bitte Koordinaten eintragen, z. B. 47.6553, 11.3610.", true);
+      if (km(p.lat, p.lon, ort.lat, ort.lon) >= 0.001) Object.assign(daten, { lat: Math.round(ort.lat * 1e6) / 1e6, lon: Math.round(ort.lon * 1e6) / 1e6 });
       this.frisch = null;
       this.aktion(() => quelle.speichern(p.id, daten), e.currentTarget, platzLink(p.id));
     };
@@ -1624,14 +1642,16 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       <div class="f-rollen"><div class="block">
         <button class="zeile wahlzeile" data-weg="standort">${icon("map-marker")}<span>Ich bin gerade hier<small>Standort dieses Geräts, Besuch ab jetzt</small></span></button>
         ${this.karte ? `<button class="zeile wahlzeile" data-weg="karte">${icon("map")}<span>Auf der Karte wählen<small>Vormerken oder früheren Besuch eintragen</small></span></button>` : ""}</div>
-        <form class="formular schlicht" onsubmit="return false"><label class="feld"><span class="ueber">Koordinaten oder Karten-Link</span><input type="text" name="ort" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="47.6553, 11.3610"></label><p class="fehlertext" hidden></p></form></div>
-      <div class="f-fuss"><button class="knopf haupt" style="flex:1" data-weg="text">Übernehmen</button></div>`;
+        <form class="formular schlicht" onsubmit="return false"><div class="feld"><label for="n-ort" class="ueber">Koordinaten oder Karten-Link</label><div class="ortzeile"><input type="text" id="n-ort" name="ort" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="47.6553, 11.3610">
+          <button type="button" class="knopf zart flach" data-weg="text" disabled>Übernehmen</button></div></div><p class="fehlertext" hidden></p></form></div>`;
     const fehler = d.querySelector(".fehlertext"), zeigen = (t) => { fehler.hidden = !t; fehler.textContent = t; };
     const ausText = () => {
       const t = d.querySelector('[name="ort"]').value, k = koordinatenLesen(t);
       if (k) { d.close(); this.anlegen(k.lat, k.lon); } else zeigen(/maps\.app\.goo\.gl|goo\.gl\/maps/.test(t) ? "Kurze Google-Links enthalten keine Koordinaten. Öffne den Link und kopiere die Koordinaten oder die lange Adresse." : "Darin habe ich keine Koordinaten gefunden.");
     };
-    d.querySelector('[name="ort"]').onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); ausText(); } };
+    const feld = d.querySelector('[name="ort"]');
+    feld.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); ausText(); } };
+    feld.oninput = () => { d.querySelector('[data-weg="text"]').disabled = !feld.value.trim(); zeigen(""); };
     d.querySelectorAll("[data-weg]").forEach((b) => (b.onclick = async () => {
       if (b.dataset.weg === "text") return ausText();
       if (b.dataset.weg === "karte") { d.close(); return this.waehlenZeigen(); }
@@ -1670,17 +1690,21 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     });
   },
 
-  /** Karte unter einem festen Fadenkreuz verschieben und die Stelle übernehmen. */
-  waehlenZeigen() {
-    location.hash = "#/";
+  /**
+   * Karte unter einem festen Fadenkreuz verschieben und die Stelle übernehmen. Ohne Angaben: neuen Platz anlegen.
+   * start: { lat, lon } zuerst unter das Kreuz holen; fertig(lat, lon): statt anlegen; danach: Höhe des Blatts am Handy hinterher.
+   */
+  waehlenZeigen({ start = null, fertig = null, danach = "halb" } = {}) {
+    if (!fertig) location.hash = "#/";
     if (!this.blatt.breit) this.blatt.setzen("klein");
     document.body.classList.add("waehlt");
+    if (start) this.karte.zeigen(start, { mindestzoom: 16, immer: true });
     const w = $("#waehlen"), r = this.karte.mitte();
     w.hidden = false;
     w.innerHTML = `<div class="kreuz" style="left:${r.x}px;top:${r.y}px">${icon("map-marker")}</div><div class="w-leiste"><span>Karte verschieben, bis die Nadel stimmt</span><button class="knopf" data-w="nein">Abbrechen</button><button class="knopf haupt" data-w="ja">Übernehmen</button></div>`;
-    const ende = () => { w.hidden = true; w.innerHTML = ""; document.body.classList.remove("waehlt"); if (!this.blatt.breit) this.blatt.setzen("halb"); };
+    const ende = () => { w.hidden = true; w.innerHTML = ""; document.body.classList.remove("waehlt"); if (!this.blatt.breit) this.blatt.setzen(danach); };
     w.querySelector('[data-w="nein"]').onclick = ende;
-    w.querySelector('[data-w="ja"]').onclick = () => { const o = this.karte.mitte(); ende(); this.anlegen(o.lat, o.lon); };
+    w.querySelector('[data-w="ja"]').onclick = () => { const o = this.karte.mitte(); ende(); (fertig || ((a, b) => this.anlegen(a, b)))(o.lat, o.lon); };
   },
 
   /** Liegt dort schon ein Platz? Dann nachfragen; sonst anlegen und das Formular öffnen. */

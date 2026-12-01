@@ -106,6 +106,10 @@ body.mit-detail #uebersicht { display: none; }
 .zahl { display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--offen); color: #2b1c00; font-size: 12px; font-weight: 700; }
 #hinweis, #update { margin: 12px 14px 0; padding: 10px 12px; border-radius: 14px; font-size: 13.5px; background: var(--offen-zart); color: var(--auf-offen); display: flex; gap: 10px; align-items: center; }
 #hinweis.fehler { background: var(--warn-zart); color: var(--warn); }
+/* Knopf im Hinweis wie im Aufruf (.aufruf .knopf): kräftig in der Farbe des Hinweises */
+#hinweis [data-tun] { background: var(--offen); color: #2b1c00; }
+#hinweis.fehler [data-tun] { background: var(--warn); color: #fff; }
+:root[data-thema="dunkel"] #hinweis.fehler [data-tun] { color: #2b0905; }
 #update { background: var(--zart); color: var(--auf-zart); }
 #update span { flex: 1; }
 #listenkopf { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 2px 16px; color: var(--grau); font-size: 13.5px; }
@@ -373,6 +377,11 @@ dialog::backdrop { background: rgba(8, 18, 14, 0.42); }
 .formular.schlicht { padding: 0; }
 .formular input[type="date"] { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--linie); border-radius: 12px; background: var(--flaeche2); color: var(--text); font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none; box-sizing: border-box; }
 .fehlertext { margin: 6px 0 0; color: var(--warn); font-size: 14px; }
+/* Ort: Koordinatenfeld mit Knopf daneben (Formular, Platz anlegen) */
+.ortzeile { display: flex; gap: 8px; align-items: center; }
+.ortzeile input { flex: 1; min-width: 0; }
+.ortzeile .knopf { flex: none; min-height: 44px; }
+#f-ort-text.fehlertext { margin: 0; }
 .b-zeile { display: flex; align-items: flex-start; gap: 8px; }
 .b-zeile > div { flex: 1; min-width: 0; }
 .b-zeile > div > span { display: block; }
