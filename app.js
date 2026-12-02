@@ -4,21 +4,21 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=28";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=28";
-import { speicher, BESTAND } from "./speicher.js?v=28";
-import { ha } from "./ha.js?v=28";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=28";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=28";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=28";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=28";
-import { Karte } from "./karte.js?v=28";
-import { EBENEN } from "./kartenstil.js?v=28";
-import { Blatt } from "./blatt.js?v=28";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=28";
-import { landName, landSuchen } from "./laender.js?v=28";
+import { icon } from "./icons.js?v=29";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=29";
+import { speicher, BESTAND } from "./speicher.js?v=29";
+import { ha } from "./ha.js?v=29";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=29";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=29";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=29";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=29";
+import { Karte } from "./karte.js?v=29";
+import { EBENEN } from "./kartenstil.js?v=29";
+import { Blatt } from "./blatt.js?v=29";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=29";
+import { landName, landSuchen } from "./laender.js?v=29";
 
-const VERSION = "0.22.0";
+const VERSION = "0.22.1";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, Änderungen gehen zurück nach HA (KONZEPT-WEBAPP.md 12.2.1)
 const HA_TAKT_S = 60; // Abgleich mit HA, solange die App sichtbar ist (nur Änderungen: auf dem Pi ca. 13 ms, ca. 11 KB)
@@ -487,11 +487,11 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       gruppe("Preis pro Nacht", PREIS_FILTER.map(([w, t]) => this.chip("preis", w, t, a.maxPreis === w)).join("")) +
       gruppe("Bewertung", [0, 2, 3, 4, 5].map((n) => this.chip("sterne", n, n ? `${icon("star")}${n === 5 ? "5" : `ab ${n}`}` : "alle", a.minSterne === n)).join("")) +
       gruppe("Ausstattung", AUSSTATTUNG.map(([k, t, s]) => this.chip("ausstattung", k, icon(s) + t, a.ausstattung.includes(k))).join("")) +
-      gruppe("In der Nähe", this.aktivitaeten().map(([k, t, s]) => this.chip("aktivitaeten", k, icon(s) + t, a.aktivitaeten.includes(k))).join("")) +
+      (this.aktivitaeten().length ? gruppe("Aktivitäten", this.aktivitaeten().map(([k, t, s]) => this.chip("aktivitaeten", k, icon(s) + t, a.aktivitaeten.includes(k))).join("")) : "") +
       gruppe("Entfernung", ENTFERNUNG_FILTER.map(([w, t]) => this.chip("km", w, t, a.maxKm === w)).join("") +
         (ha.verbunden ? this.chip("bezug", "geraet", `${icon("cellphone")}von diesem Gerät`, a.bezug !== "camper") + this.chip("bezug", "camper", `${icon("rv-truck")}vom Camper`, a.bezug === "camper") : "")) +
       (a.maxKm && !this.bezugsort() ? `<p class="grau klein">${a.bezug === "camper" ? "Der Standort des Campers ist noch nicht bekannt." : "Der Standort dieses Geräts ist nicht bekannt."} Bis dahin gilt der Entfernungsfilter nicht.</p>` : "") +
-      gruppe("Stand", this.chip("unbeschrieben", "", `${icon("pencil")}unbeschrieben`, a.unbeschrieben) + this.chip("ohneNotiz", "", `${icon("note-off-outline")}ohne Notiz`, a.ohneNotiz) + this.chip("vorgemerkt", "", `${icon("bookmark")}will ich hin`, a.vorgemerkt)) +
+      gruppe("Stand", this.chip("unbeschrieben", "", `${icon("pencil")}unbeschrieben`, a.unbeschrieben) + this.chip("ohneNotiz", "", `${icon("note-off-outline")}ohne Notiz`, a.ohneNotiz) + (HA ? "" : this.chip("vorgemerkt", "", `${icon("bookmark")}will ich hin`, a.vorgemerkt))) +
       `</div><div class="f-fuss"><button class="knopf" data-gruppe="zuruecksetzen" ${this.filterZahl() ? "" : "disabled"}>Zurücksetzen</button>
         <button class="knopf haupt" data-zu>${plural(this.gefiltert().length, "Platz", "Plätze")} anzeigen</button></div>`;
     d.querySelector(".f-rollen").scrollTop = rollen;
@@ -1252,12 +1252,12 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
   },
 
   gefiltert() {
-    const a = this.ansicht, text = a.text.trim().toLowerCase(), ort = this.bezugsort();
+    const a = this.ansicht, text = a.text.trim().toLowerCase(), ort = this.bezugsort(), akt = this.aktivitaeten();
     const sort = this.sortierung(), vergleich = SORTIERUNG[sort][1], ohne = OHNE_WERT[sort] || (() => false), dreh = a.richtung === "ab" ? -1 : 1;
     return (this.daten?.plaetze || []).map((p) => ({ ...p, _km: ort ? km(ort[0], ort[1], p.lat, p.lon) : null }))
       .filter((p) =>
         (!text || [p.name, p.land, landName(p.land), p.art, p.notiz, preisText(p.preis), p.park4night, p.vorgemerkt ? "will ich hin" : "",
-          ...AUSSTATTUNG.filter(([k]) => p[k]).map(([, t]) => t), ...this.aktivitaeten().filter(([k]) => (p.aktivitaeten || []).includes(k)).map(([, t]) => t)]
+          ...AUSSTATTUNG.filter(([k]) => p[k]).map(([, t]) => t), ...akt.filter(([k]) => (p.aktivitaeten || []).includes(k)).map(([, t]) => t)]
           .join(" ").toLowerCase().includes(text)) &&
         (!a.arten.length || a.arten.includes(p.art)) && (!a.laender.length || a.laender.includes(p.land)) &&
         a.ausstattung.every((k) => p[k]) &&
@@ -1273,13 +1273,13 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     this.schnellfilterZeichnen();
     if (!this.daten) {
       $("#listenkopf").hidden = true;
-      $("#liste").innerHTML = `<div class="leer">Lade Stellplätze …</div>`;
+      $("#liste").innerHTML = `<div class="leer">Lade Plätze …</div>`;
       return;
     }
     $("#listenkopf").hidden = !this.daten.plaetze.length;
     $("#schnellfilter").hidden = !this.daten.plaetze.length;
     const liste = this.gefiltert(), gesamt = this.daten.plaetze.length;
-    $("#zaehler").textContent = liste.length === gesamt ? plural(gesamt, "Stellplatz", "Stellplätze") : `${liste.length} von ${gesamt} Stellplätzen`;
+    $("#zaehler").textContent = liste.length === gesamt ? plural(gesamt, "Platz", "Plätze") : `${liste.length} von ${gesamt} Plätzen`;
     const gefiltert = this.filterZahl() || this.ansicht.text.trim();
     // Platz, an dem der Camper (ohne HA: das Gerät) gerade steht: immer oben, in jeder Sortierung und auch bei Filter und Suche.
     // Bei Filter/Suche trennt eine Überschrift die Treffer davon ab – der Platz oben gehört nicht unbedingt dazu.
@@ -1291,7 +1291,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       return kopf + this.zeileHtml(p);
     }).join("");
     const trenner = hier && gefiltert ? `<div class="jahr auswahl">${icon("tune-variant")}${liste.length ? `${plural(liste.length, "Treffer", "Treffer")} für deine Auswahl${liste.some((p) => p.id === hier.id) ? ", der Platz oben ist dabei" : ""}` : "Deine Auswahl"}</div>` : "";
-    const keine = `<div class="leer">Keine Stellplätze für diese Auswahl.<button class="knopf zart" data-zuruecksetzen>Suche und Filter zurücksetzen</button></div>`;
+    const keine = `<div class="leer">Keine Plätze für diese Auswahl.<button class="knopf zart" data-zuruecksetzen>Suche und Filter zurücksetzen</button></div>`;
     const html = !gesamt ? this.willkommenHtml() : (hier ? this.zeileHtml(hier, true) : "") + trenner + (zeilen || (liste.length ? "" : keine));
     // Nur bei echten Änderungen neu setzen: sonst flackern die Bilder und die Rollposition springt
     if (html !== this.listeHtml) {
@@ -1332,7 +1332,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       <div class="text">
         <div class="name"><span>${esc(p.name)}</span>${this.daten?.offen?.[p.id] ? `<span class="etikett offen-ha">nicht in HA</span>` : p.gepflegt ? "" : `<span class="etikett">Unbeschrieben</span>`}</div>
         <div class="zeile1">${p.art && p.titelbild ? `<span class="art" role="img" title="${esc(p.art)}" aria-label="${esc(p.art)}">${icon(artName(p.art))}</span>` : ""}${sterneHtml(p.bewertung || 0)}${preis ? `<span class="${p.preis === 0 ? "frei" : ""}">${preis}</span>` : ""}</div>
-        <div class="zeile2">${jetzt ? (ha.verbunden && this.camper ? "Der Camper steht hier" : "Du bist gerade hier") : teile.join(" · ")}${p.land && p.land !== this.heimLand() ? ` · ${esc(p.land)}` : ""}</div>
+        <div class="zeile2">${[jetzt ? (ha.verbunden && this.camper ? "Der Camper steht hier" : "Du bist gerade hier") : teile.join(" · "), p.land && p.land !== this.heimLand() ? esc(p.land) : ""].filter(Boolean).join(" · ")}</div>
       </div>
       <span class="nav-knopf" role="link" data-nav="${esc(p.google)}" title="Navigation mit Google Maps" aria-label="Navigation">${icon("directions")}</span></a>`;
   },
@@ -1412,7 +1412,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     return `
       <div class="d-kopf" style="${artFarbe(p.art)}"><div class="d-titel"><h1>${esc(p.name)}</h1>
         <div class="d-meta">${p.art ? `<span class="art">${icon(artName(p.art))}${esc(p.art)}</span>` : ""}${p.bewertung ? sterneHtml(p.bewertung) : ""}${hier ? `<span class="etikett hier">Du bist hier</span>` : ""}${p.vorgemerkt ? `<span class="etikett merk">${icon("bookmark")}Will ich hin</span>` : ""}
-          ${[p.land ? esc(landName(p.land)) : "", entf].filter(Boolean).map((t) => `<span>${t}</span>`).join("")}</div></div>
+          ${[p.land && p.land !== this.heimLand() ? esc(landName(p.land)) : "", entf].filter(Boolean).map((t) => `<span>${t}</span>`).join("")}</div></div>
         <a class="rund" href="#/" title="Schließen" aria-label="Details schließen">${icon("close")}</a></div>
       <div class="aktionen">
         <a class="knopf haupt" href="${esc(p.google)}" target="_blank" rel="noopener">${icon("directions")}Navigation</a>
@@ -1429,11 +1429,11 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
             <div class="fakt ${p.preis === 0 ? "gut" : ""}"><b>${preisText(p.preis) || "?"}</b><span>${preisText(p.preis) ? "pro Nacht" : "Preis unbekannt"}</span></div>
             ${besuche ? `<div class="fakt"><b>${naechte}</b><span>${naechte === 1 ? "Nacht" : "Nächte"}${p.geparkt && !p.naechte ? " geparkt" : ""}</span></div>
             <div class="fakt ${hier ? "hier" : ""}"><b>${!p.letzter_besuch ? "–" : kurzZeit(p.letzter_besuch)}</b><span>${!p.letzter_besuch ? "noch kein Besuch" : /^vor /.test(vorZeit(p.letzter_besuch)) ? "her" : "zuletzt hier"}</span></div>`
-              : `<div class="fakt ${hier ? "hier" : ""}"><b>${hier ? "hier" : entf ? entf.replace(/ vom Camper$/, "") : "–"}</b><span>${hier ? "bist du gerade" : entf ? (/vom Camper$/.test(entf) ? "vom Camper" : "entfernt") : "Entfernung"}</span></div>
+              : `<div class="fakt"><b>${entf ? entf.replace(/ vom Camper$/, "") : "–"}</b><span>${entf ? (/vom Camper$/.test(entf) ? "vom Camper" : "entfernt") : "Entfernung"}</span></div>
             <div class="fakt"><b>${kurzZeit(p.angelegt)}</b><span>${/^vor /.test(vorZeit(p.angelegt)) ? "her angelegt" : "angelegt"}</span></div>`}</div>
           ${p.notiz ? `<div><div class="notiz gekuerzt">${esc(p.notiz)}</div><button class="mehr" hidden>Mehr anzeigen</button></div>` : ""}
           ${merkmale ? `<div><div class="ueber">Am Platz</div><div class="merkmale">${merkmale}</div></div>` : ""}
-          ${aktiv ? `<div><div class="ueber">In der Nähe</div><div class="merkmale">${aktiv}</div></div>` : ""}
+          ${aktiv ? `<div><div class="ueber">Aktivitäten</div><div class="merkmale">${aktiv}</div></div>` : ""}
           <div class="klappen">
             ${HA ? this.steckbriefHtml(p) : ""}
             ${!besuche ? "" : this.klappe("besuche", "calendar-month", "Besuche", [p.besuche ? plural(p.besuche, "Besuch", "Besuche") : "noch kein Besuch", naechte ? plural(naechte, "Nacht", "Nächte") : ""].filter(Boolean).join(" · "), this.besucheHtml(p))}
@@ -1658,7 +1658,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
           <div class="skala"><span>0 €</span><span>25 €</span><span>&gt; 50 €</span></div>
           <label class="zeile"><span>Preis unbekannt</span><input type="checkbox" class="schalter" name="preis_unbekannt" ${ja(unbekannt)}></label></div>
         <div class="feld"><span class="ueber">Am Platz</span><div class="haken">${AUSSTATTUNG.map(([k, t, s]) => haken(k, t, s, p[k])).join("")}</div></div>
-        <div class="feld"><span class="ueber">In der Nähe</span><div class="haken">${this.aktivitaeten().map(([k, t, s]) => haken(`akt_${k}`, t, s, (p.aktivitaeten || []).includes(k))).join("")}</div></div>
+        ${this.aktivitaeten().length ? `<div class="feld"><span class="ueber">Aktivitäten</span><div class="haken">${this.aktivitaeten().map(([k, t, s]) => haken(`akt_${k}`, t, s, (p.aktivitaeten || []).includes(k))).join("")}</div></div>` : ""}
         <label class="feld"><span class="ueber">Notiz</span><textarea name="notiz">${esc(p.notiz)}</textarea></label>
         <div class="feld"><label for="f-ort" class="ueber">Ort</label><div class="ortzeile"><input type="text" id="f-ort" name="koordinaten" value="${esc(p.koordinaten)}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="f-ort-text">
           ${this.karte ? `<button type="button" class="knopf zart flach" id="f-ort-karte">${icon("map")}Auf der Karte</button>` : ""}</div><small class="grau" id="f-ort-text">Koordinaten oder Karten-Link</small></div>

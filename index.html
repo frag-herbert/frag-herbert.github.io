@@ -19,11 +19,11 @@
   <link rel="apple-touch-icon" href="icon-180.png?v=13">
   <link rel="icon" href="icon-192.png?v=13">
   <link rel="stylesheet" href="maplibre/maplibre-gl.css?v=6.24.0">
-  <link rel="stylesheet" href="app.css?v=28">
-  <script src="thema.js?v=28"></script>
+  <link rel="stylesheet" href="app.css?v=29">
+  <script src="thema.js?v=29"></script>
 </head>
 <body>
-  <div id="karte" aria-label="Karte der Stellplätze"></div>
+  <div id="karte" aria-label="Karte der Plätze"></div>
   <nav id="kartenknoepfe" aria-label="Karte"></nav>
   <div id="ebenen" hidden></div>
   <main id="blatt">
@@ -31,7 +31,7 @@
     <section id="uebersicht">
       <header>
         <div class="suchzeile">
-          <label class="suchfeld"><span id="suchsymbol"></span><input id="suche" type="search" placeholder="Stellplätze durchsuchen" autocomplete="off" enterkeyhint="search"></label>
+          <label class="suchfeld"><span id="suchsymbol"></span><input id="suche" type="search" placeholder="Plätze durchsuchen" autocomplete="off" enterkeyhint="search"></label>
           <button id="hierknopf" class="rund" title="Platz anlegen" aria-label="Platz anlegen"></button>
           <button id="menueknopf" class="rund nur-voll" data-menue title="Einstellungen" aria-label="Einstellungen"></button>
         </div>
@@ -58,6 +58,6 @@
   <div id="meldung" role="status" popover="manual" hidden></div>
   <dialog id="gross"></dialog>
   <script src="maplibre/maplibre-gl-csp.js?v=6.24.0"></script>
-  <script type="module" src="app.js?v=28"></script>
+  <script type="module" src="app.js?v=29"></script>
 </body>
 </html>
