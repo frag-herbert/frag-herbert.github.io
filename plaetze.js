@@ -11,7 +11,7 @@
 export const PREIS_MAX = 51;
 export const UMKREIS_KM = 0.3;
 export const PAPIERKORB_TAGE = 30;
-export const ARTEN_NAMEN = ["Parkplatz", "Natur", "Stellplatz", "Campingplatz"];
+export const ARTEN_NAMEN = ["Parkplatz", "Natur", "Stellplatz", "Campingplatz", "Versorgung"];
 export const AUSSTATTUNG_KEYS = ["strom", "entsorgung", "wasser", "dusche", "muell", "toilette", "waschmaschine"];
 export const AKTIVITAET_KEYS = ["klettern_indoor", "klettern_outdoor", "wandern", "laufen", "schwimmen_outdoor", "schwimmbad_sauna", "fitness", "skatepark", "pumptrack", "fahrrad"];
 export const FELDER = ["name", "land", "lat", "lon", "umkreis_km", "art", "preis", "bewertung", "notiz", ...AUSSTATTUNG_KEYS, "aktivitaeten", "gepflegt", "vorgemerkt", "park4night", "titelfoto", "geloescht"];

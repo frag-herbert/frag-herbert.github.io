@@ -4,28 +4,29 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=27";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=27";
-import { speicher, BESTAND } from "./speicher.js?v=27";
-import { ha } from "./ha.js?v=27";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=27";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=27";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=27";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=27";
-import { Karte } from "./karte.js?v=27";
-import { EBENEN } from "./kartenstil.js?v=27";
-import { Blatt } from "./blatt.js?v=27";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=27";
-import { landName, landSuchen } from "./laender.js?v=27";
+import { icon } from "./icons.js?v=28";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=28";
+import { speicher, BESTAND } from "./speicher.js?v=28";
+import { ha } from "./ha.js?v=28";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=28";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=28";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=28";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=28";
+import { Karte } from "./karte.js?v=28";
+import { EBENEN } from "./kartenstil.js?v=28";
+import { Blatt } from "./blatt.js?v=28";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=28";
+import { landName, landSuchen } from "./laender.js?v=28";
 
-const VERSION = "0.21.0";
+const VERSION = "0.22.0";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, Änderungen gehen zurück nach HA (KONZEPT-WEBAPP.md 12.2.1)
 const HA_TAKT_S = 60; // Abgleich mit HA, solange die App sichtbar ist (nur Änderungen: auf dem Pi ca. 13 ms, ca. 11 KB)
 const ERINNERN_TAGE = TESTVERSION ? 7 : 14; // Backup-Erinnerung frühestens so lange nach dem letzten Backup
 
 // Symbole = Namen aus icons.js (Material Design Icons, wie in der HA-Karte)
-const ARTEN = [["Parkplatz", "parking"], ["Natur", "pine-tree"], ["Stellplatz", "rv-truck"], ["Campingplatz", "tent"]];
+// Versorgung: Orte nur mit Dienstleistungen (Waschsalon, Wasserstelle, Entsorgung …), meist ohne Übernachtung
+const ARTEN = [["Parkplatz", "parking"], ["Natur", "pine-tree"], ["Stellplatz", "rv-truck"], ["Campingplatz", "tent"], ["Versorgung", "faucet"]];
 const ART_SYMBOL = Object.fromEntries(ARTEN);
 const AUSSTATTUNG = [["strom", "Strom", "power-plug"], ["entsorgung", "Entsorgung", "water-sync"], ["wasser", "Wasser", "water-pump"],
   ["dusche", "Dusche", "shower-head"], ["muell", "Müll", "trash-can-outline"], ["toilette", "Toilette", "toilet"], ["waschmaschine", "Waschmaschine", "washing-machine"]];
@@ -48,9 +49,13 @@ const SORTIERUNG = {
   name: ["Name", (a, b) => a.name.localeCompare(b.name, "de")],
   neu: ["Zuletzt angelegt", (a, b) => (b.angelegt || "").localeCompare(a.angelegt || "") || a.name.localeCompare(b.name, "de")],
 };
+// Reihenfolge je Sortierung in Worten: [wie gedacht („auf“), umgekehrt („ab“)]
+const RICHTUNG = { zuletzt: ["neueste zuerst", "älteste zuerst"], entfernung: ["nächste zuerst", "fernste zuerst"], bewertung: ["beste zuerst", "schwächste zuerst"],
+  preis: ["günstigste zuerst", "teuerste zuerst"], naechte: ["meiste zuerst", "wenigste zuerst"], besuche: ["meiste zuerst", "wenigste zuerst"], name: ["A–Z", "Z–A"], neu: ["neueste zuerst", "älteste zuerst"] };
 const NUR_MIT_BESUCHEN = ["zuletzt", "naechte", "besuche"]; // Sortierungen, die es ohne „Besuche und Übernachtungen“ nicht gibt
 // Ohne Wert (kein Besuch, Entfernung unbekannt, Preis unbekannt) stehen in beiden Richtungen hinten
 const OHNE_WERT = { zuletzt: (p) => !p.letzter_besuch, entfernung: (p) => p._km === null || p._km === undefined, preis: (p) => p.preis === null || p.preis === undefined };
+const UMGEBUNG_KM = 25; // Details: eigene Plätze „In der Umgebung“
 const ENTFERNUNG_FILTER = [[0, "alle"], [5, "bis 5 km"], [10, "bis 10 km"], [25, "bis 25 km"], [50, "bis 50 km"], [100, "bis 100 km"], [250, "bis 250 km"]];
 const FILTER_LEER = { arten: [], laender: [], ausstattung: [], aktivitaeten: [], maxPreis: -1, minSterne: 0, unbeschrieben: false, vorgemerkt: false, maxKm: 0, ohneNotiz: false };
 
@@ -92,6 +97,8 @@ function zeitraum(von, bis) {
   return `${a.getDate()}.–${lang(b)}`;
 }
 
+// Ein Text für den Hinweis „Auf den Home-Bildschirm“ (Hinweisleiste, Willkommen, Einstellungen)
+const INSTALL_TEXT = "Im Browser kann Safari deine Plätze löschen, wenn du länger nicht hier warst. Auf dem Home-Bildschirm sind sie sicher.";
 const installiert = () => navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const android = /Android/.test(navigator.userAgent); // Die Foto-Auswahl von Android (ab 13) entfernt den Ort aus den Fotos
@@ -219,7 +226,7 @@ const app = {
       }
     }
     if (ios && !installiert() && !ruhe("installation")) {
-      return this.hinweis("Im Browser kann Safari deine Plätze löschen, wenn du länger nicht hier warst. Sicher ist die App auf dem Home-Bildschirm.", false, { text: "So geht’s", tun: () => this.installationZeigen(), ruhe: "installation" });
+      return this.hinweis(INSTALL_TEXT, false, { text: "So geht’s", tun: () => this.installationZeigen(), ruhe: "installation" });
     }
     const tage = d.backup ? (Date.now() - Date.parse(d.backup)) / 864e5 : Infinity;
     if (d.aenderungen && tage > ERINNERN_TAGE && d.plaetze.length >= (TESTVERSION ? 1 : 3) && !ruhe("backup")) {
@@ -364,14 +371,12 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     $("#hierknopf").innerHTML = icon("map-marker-plus");
     $("#hierknopf").onclick = () => this.neuZeigen();
     this.sortierungZeichnen();
-    $("#sortierung").onchange = (e) => { this.ansicht.sort = e.target.value; this.merken(); this.zeichnen(); $("#rollen").scrollTop = 0; };
-    const richtung = () => { const ab = this.ansicht.richtung === "ab"; $("#sortrichtung").innerHTML = icon(ab ? "arrow-up" : "arrow-down"); $("#sortrichtung").setAttribute("aria-pressed", ab); };
-    richtung();
-    $("#sortrichtung").onclick = () => { this.ansicht.richtung = this.ansicht.richtung === "ab" ? "auf" : "ab"; richtung(); this.merken(); this.zeichnen(); $("#rollen").scrollTop = 0; };
+    $("#sortierung").onchange = (e) => { this.ansicht.sort = e.target.value; this.merken(); this.richtungZeichnen(); this.zeichnen(); $("#rollen").scrollTop = 0; };
+    $("#sortrichtung").onclick = () => { this.ansicht.richtung = this.ansicht.richtung === "ab" ? "auf" : "ab"; this.richtungZeichnen(); this.merken(); this.zeichnen(); $("#rollen").scrollTop = 0; };
     $("#suche").oninput = (e) => { this.ansicht.text = e.target.value; this.zeichnen(); this.ausschnittAnpassen(600); };
     $("#suche").onfocus = () => { if (!this.blatt.breit) this.blatt.setzen("voll"); };
     $("#suche").onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); };
-    // Einstellungen: Zahnrad in der Kartenleiste (immer da); am Handy bei ganz aufgezogenem Blatt im Kopf von Liste und Details
+    // Einstellungen: Zahnrad in der Kartenleiste; am Handy bei ganz aufgezogenem Blatt (Kartenleiste verdeckt) im Kopf der Liste
     document.addEventListener("click", (e) => { if (e.target.closest("[data-menue]")) { this.ebenenZeigen(false); this.menueZeichnen(); } });
     $("#schnellfilter").onclick = (e) => {
       if (e.target.closest("#filterknopf")) return this.filterZeichnen();
@@ -439,6 +444,13 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
   sortierungZeichnen() {
     $("#sortierung").innerHTML = Object.entries(SORTIERUNG).filter(([k]) => this.besucheAn() || !NUR_MIT_BESUCHEN.includes(k)).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join("");
     $("#sortierung").value = this.sortierung();
+    this.richtungZeichnen();
+  },
+  /** Knopf für die Reihenfolge: in Worten passend zur Sortierung („neueste zuerst“), Antippen dreht sie um. */
+  richtungZeichnen() {
+    const ab = this.ansicht.richtung === "ab", [auf, um] = RICHTUNG[this.sortierung()], k = $("#sortrichtung");
+    k.innerHTML = `${icon("swap-vertical")}<span>${ab ? um : auf}</span>`;
+    k.setAttribute("aria-label", `Reihenfolge: ${ab ? um : auf}. Umkehren: ${ab ? auf : um}`);
   },
 
   filterZahl() {
@@ -455,7 +467,8 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     const html = `<button class="chip" id="filterknopf" aria-label="Alle Filter">${icon("tune-variant")}Filter${n ? `<span class="zahl">${n}</span>` : ""}</button>` +
       (neu || a.unbeschrieben ? this.chip("unbeschrieben", "", `${icon("pencil")}Unbeschrieben <span class="zahl">${neu}</span>`, a.unbeschrieben) : "") +
       (vor || a.vorgemerkt ? this.chip("vorgemerkt", "", `${icon("bookmark")}Will ich hin <span class="zahl">${vor}</span>`, a.vorgemerkt) : "") +
-      ARTEN.map(([t, s]) => this.chip("arten", t, icon(s) + t, a.arten.includes(t), artFarbe(t))).join("") +
+      // Gewählte Arten bleiben als Chip sichtbar (abwählbar), die übrigen stehen unter „Filter“
+      ARTEN.filter(([t]) => a.arten.includes(t)).map(([t, s]) => this.chip("arten", t, icon(s) + t, true, artFarbe(t))).join("") +
       this.chip("kostenlos", "", "Kostenlos", a.maxPreis === 0) + this.chip("gut", "", `${icon("star")}ab 4`, a.minSterne >= 4);
     if (html !== this.schnellHtml) { this.schnellHtml = html; $("#schnellfilter").innerHTML = html; }
   },
@@ -541,7 +554,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         <div class="zeile"><span>Backup und Export<small>${this.daten?.backup ? `zuletzt ${uhrzeit(this.daten.backup)}${this.daten.aenderungen ? ", seitdem geändert" : ", aktuell"}` : "noch keines erstellt"}</small></span>
           <button class="knopf flach" id="m-backup" ${n || korb.length ? "" : "disabled"}>Exportieren</button></div>
         <div class="zeile"><span>Importieren<small>Backup, GPX, KML, GeoJSON, CSV, Google Maps, Fotos mit Ort</small></span><button class="knopf flach" id="m-import">Auswählen</button></div>
-        ${ios && !installiert() ? `<div class="zeile"><span>Auf den Home-Bildschirm<small>Schützt deine Daten besser als der Browser.</small></span><button class="knopf flach" id="m-install">So geht’s</button></div>` : ""}</div></div>`}
+        ${ios && !installiert() ? `<div class="zeile"><span>Auf den Home-Bildschirm<small>${INSTALL_TEXT}</small></span><button class="knopf flach" id="m-install">So geht’s</button></div>` : ""}</div></div>`}
       ${ha.adresse || HA ? this.abschnitt("ha", "Home Assistant", ha.verbunden ? "verbunden" : "nicht angemeldet", this.haAnbindungHtml(zeile)) : ""}
       ${!korb.length ? "" : ha.verbunden ? this.abschnitt("korb", `Papierkorb (${PAPIERKORB_TAGE} Tage)`, plural(korb.length, "Platz", "Plätze"), korbHtml)
         : `<div><div class="ueber">Papierkorb (${PAPIERKORB_TAGE} Tage)</div>${korbHtml}</div>`}
@@ -551,14 +564,12 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       <div><div class="ueber">App</div><div class="block">
         <div class="zeile"><span>${TESTVERSION ? "Testversion" : "Version"} ${VERSION}<small id="m-updatestand">Wird bei jedem Start geprüft${this.updateGeprueft ? `, zuletzt ${uhrzeit(new Date(this.updateGeprueft).toISOString())}` : ""}.</small></span>
           <button class="knopf flach" id="m-update">Nach Update suchen</button></div>
-        <div class="zeile"><span>Datenschutz<small>Was auf dem Gerät bleibt, wer etwas mitbekommt</small></span><button class="knopf flach" data-info="datenschutz">Lesen</button></div>
-        <div class="zeile"><span>Lizenzen<small>Software und Kartenquellen</small></span><button class="knopf flach" data-info="lizenzen">Lesen</button></div></div></div>
+        <div class="zeile"><span>Datenschutz und Lizenzen<small>Was auf dem Gerät bleibt, wer etwas mitbekommt; Software und Kartenquellen</small></span><button class="knopf flach" data-info="datenschutz">Lesen</button></div></div></div>
       ${this.abschnitt("erweitert", "Erweitert", "", `<div class="block">
         ${ha.adresse || HA ? "" : zeile("Mit Home Assistant verbinden", "Nur mit eigener Home-Assistant-Installation und der Integration „Frag Herbert“.", `<button class="knopf flach" id="m-ha-verbinden">Verbinden</button>`)}
         <label class="zeile"><span>Besuche und Übernachtungen<small>${HA ? "Mit Home Assistant immer an: Besuche und Nächte erfasst der Camper selbst."
           : "Wann du wo warst und wie viele Nächte. Aus: nur ausgeblendet, eingetragene Besuche bleiben gespeichert."}</small></span>
           <input type="checkbox" class="schalter" id="m-besuche" ${this.besucheAn() ? "checked" : ""} ${HA ? "disabled" : ""}></label>
-        ${zeile("App-Dateien neu laden", "Falls etwas klemmt. Plätze, Fotos und Karten bleiben.", `<button class="knopf flach" id="m-reparieren" ${navigator.onLine ? "" : "disabled"}>Neu laden</button>`)}
         ${zeile("Alle Daten auf diesem Gerät löschen", "Plätze, Fotos, Kopie aus Home Assistant, Offline-Karten, Einstellungen", `<button class="knopf flach warnung" id="m-loeschen">Löschen …</button>`)}
         <details><summary>Diagnose</summary><p>HTTPS ${jn(window.isSecureContext)} · Offline-Dienst ${navigator.serviceWorker?.controller ? "aktiv" : "nicht aktiv"} · Speicher dauerhaft ${jn(dauerhaft)}${belegt ? ` · ${belegt}` : ""} · ${installiert() ? "installiert" : "im Browser"}${this.swFehler ? ` · Fehler: ${esc(this.swFehler)}` : ""}</p></details></div>`)}</div>`;
     // Aufgeklappte Abschnitte merken (auch über das Neuzeichnen hinweg)
@@ -588,8 +599,16 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       this.sofortNeu = false;
       k.disabled = false;
       if (r === "neu") { anzeige.textContent = "Neue Version geladen – wird gestartet …"; setTimeout(() => location.reload(), 1500); }
-      else anzeige.textContent = { aktuell: `${VERSION} ist die neueste Version.`, offline: "Keine Verbindung – später erneut versuchen.", kein: "Der Offline-Dienst ist hier nicht aktiv.",
-        fehler: "Das Update konnte nicht geladen werden. Die bisherige Version läuft weiter." }[r];
+      else {
+        anzeige.textContent = { aktuell: `${VERSION} ist die neueste Version.`, offline: "Keine Verbindung – später erneut versuchen.", kein: "Der Offline-Dienst ist hier nicht aktiv.",
+          fehler: "Das Update konnte nicht geladen werden. Die bisherige Version läuft weiter." }[r];
+        // Falls trotzdem etwas klemmt: hier (statt einer eigenen Zeile) die App-Dateien frisch holen
+        if (r !== "offline") anzeige.insertAdjacentHTML("beforeend", ` <button class="mehr" id="m-reparieren">Klemmt etwas? App-Dateien neu laden</button>`);
+        const rep = $("#m-reparieren");
+        if (rep) rep.onclick = async () => {
+          if (await this.frage({ titel: "App-Dateien neu laden?", text: "Die App wird frisch geladen. Plätze, Fotos und Karten bleiben erhalten.", knopf: "Neu laden" })) this.appNeuLaden();
+        };
+      }
     };
     $("#m-loeschen").onclick = () => this.loeschenZeigen();
     if (!HA) $("#m-besuche").onchange = (e) => {
@@ -609,9 +628,6 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       this.listeHtml = this.detailHtml = null;
       this.zeichnen();
     }));
-    $("#m-reparieren").onclick = async () => {
-      if (await this.frage({ titel: "App-Dateien neu laden?", text: "Die App wird frisch geladen. Plätze, Fotos und Karten bleiben erhalten.", knopf: "Neu laden" })) this.appNeuLaden();
-    };
     d.querySelectorAll("[data-wieder]").forEach((b) => (b.onclick = async () => { await this.aktion(() => quelle.wiederherstellen(b.dataset.wieder), b, this.formularOffen() ? undefined : platzLink(b.dataset.wieder)); d.close(); }));
   },
 
@@ -763,10 +779,13 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
   },
 
   /** Datenschutz oder Lizenzen (info.js), über den Einstellungen. */
+  /** Datenschutz und Lizenzen in einem Fenster, oben umschaltbar. */
   infoZeigen(art) {
-    const d = $("#info");
-    d.innerHTML = `<div class="f-kopf"><h2 tabindex="-1" autofocus>${art === "lizenzen" ? "Lizenzen" : "Datenschutz"}</h2><button class="rund" data-zu aria-label="Schließen">${icon("close")}</button></div>
-      <div class="f-rollen text">${art === "lizenzen" ? LIZENZEN : DATENSCHUTZ}</div>`;
+    const d = $("#info"), lizenzen = art === "lizenzen";
+    d.innerHTML = `<div class="f-kopf"><h2 tabindex="-1" autofocus>${lizenzen ? "Lizenzen" : "Datenschutz"}</h2><button class="rund" data-zu aria-label="Schließen">${icon("close")}</button></div>
+      <div class="f-rollen text"><div class="segmente">${[["datenschutz", "Datenschutz"], ["lizenzen", "Lizenzen"]].map(([k, t]) => `<button data-info="${k}" class="${(k === "lizenzen") === lizenzen ? "an" : ""}">${t}</button>`).join("")}</div>
+      ${lizenzen ? LIZENZEN : DATENSCHUTZ}</div>`;
+    d.querySelectorAll("[data-info]").forEach((b) => (b.onclick = () => this.infoZeigen(b.dataset.info)));
     this.fensterOeffnen("#info");
   },
 
@@ -1237,7 +1256,8 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     const sort = this.sortierung(), vergleich = SORTIERUNG[sort][1], ohne = OHNE_WERT[sort] || (() => false), dreh = a.richtung === "ab" ? -1 : 1;
     return (this.daten?.plaetze || []).map((p) => ({ ...p, _km: ort ? km(ort[0], ort[1], p.lat, p.lon) : null }))
       .filter((p) =>
-        (!text || [p.name, p.land, landName(p.land), p.art, p.notiz, preisText(p.preis), ...this.aktivitaeten().filter(([k]) => (p.aktivitaeten || []).includes(k)).map(([, t]) => t)]
+        (!text || [p.name, p.land, landName(p.land), p.art, p.notiz, preisText(p.preis), p.park4night, p.vorgemerkt ? "will ich hin" : "",
+          ...AUSSTATTUNG.filter(([k]) => p[k]).map(([, t]) => t), ...this.aktivitaeten().filter(([k]) => (p.aktivitaeten || []).includes(k)).map(([, t]) => t)]
           .join(" ").toLowerCase().includes(text)) &&
         (!a.arten.length || a.arten.includes(p.art)) && (!a.laender.length || a.laender.includes(p.land)) &&
         a.ausstattung.every((k) => p[k]) &&
@@ -1293,7 +1313,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     }
     return `<div class="willkommen"><img src="icon-192.png?v=13" alt=""><h2>Frag Herbert</h2><p>Dein Stellplatzbuch: Plätze sammeln, beschreiben und wiederfinden.<br>Alles bleibt auf deinem Gerät.</p>
       ${TESTVERSION ? `<p class="grau klein"><b>Testversion ${VERSION}</b> – Funktionen können sich noch ändern. Bitte regelmäßig ein Backup machen (Einstellungen → Exportieren).</p>` : ""}
-      ${ios && !installiert() ? `<div class="aufruf">${icon("information-outline")}<span>Bitte zuerst auf den Home-Bildschirm legen, sonst kann Safari deine Plätze später löschen.</span><button class="knopf flach" data-installieren>So geht’s</button></div>` : ""}
+      ${ios && !installiert() ? `<div class="aufruf">${icon("information-outline")}<span>${INSTALL_TEXT}</span><button class="knopf flach" data-installieren>So geht’s</button></div>` : ""}
       <button class="knopf haupt" data-neu>${icon("map-marker-plus")}Ersten Platz anlegen</button><button class="knopf zart" data-import>Importieren oder Backup einspielen</button></div>`;
   },
 
@@ -1393,7 +1413,6 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       <div class="d-kopf" style="${artFarbe(p.art)}"><div class="d-titel"><h1>${esc(p.name)}</h1>
         <div class="d-meta">${p.art ? `<span class="art">${icon(artName(p.art))}${esc(p.art)}</span>` : ""}${p.bewertung ? sterneHtml(p.bewertung) : ""}${hier ? `<span class="etikett hier">Du bist hier</span>` : ""}${p.vorgemerkt ? `<span class="etikett merk">${icon("bookmark")}Will ich hin</span>` : ""}
           ${[p.land ? esc(landName(p.land)) : "", entf].filter(Boolean).map((t) => `<span>${t}</span>`).join("")}</div></div>
-        <button class="rund nur-voll" data-menue title="Einstellungen" aria-label="Einstellungen">${icon("cog-outline")}</button>
         <a class="rund" href="#/" title="Schließen" aria-label="Details schließen">${icon("close")}</a></div>
       <div class="aktionen">
         <a class="knopf haupt" href="${esc(p.google)}" target="_blank" rel="noopener">${icon("directions")}Navigation</a>
@@ -1418,6 +1437,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
           <div class="klappen">
             ${HA ? this.steckbriefHtml(p) : ""}
             ${!besuche ? "" : this.klappe("besuche", "calendar-month", "Besuche", [p.besuche ? plural(p.besuche, "Besuch", "Besuche") : "noch kein Besuch", naechte ? plural(naechte, "Nacht", "Nächte") : ""].filter(Boolean).join(" · "), this.besucheHtml(p))}
+            ${this.umgebungHtml(p)}
             ${this.klappe("ort", "map-marker", "Ort", esc(p.koordinaten), `<dl class="werte"><dt>Koordinaten</dt><dd><button class="kopierbar" data-koordinaten title="In die Zwischenablage kopieren">${esc(p.koordinaten)}${icon("content-copy")}</button></dd>
               ${p.umkreis_km > UMKREIS_KM ? `<dt>Umkreis</dt><dd>${String(p.umkreis_km).replace(".", ",")} km</dd>` : ""}</dl>
               <div class="knoepfe"><a class="knopf flach" href="https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(5)},${p.lon.toFixed(5)}" target="_blank" rel="noopener">${icon("google-maps")}Google Maps</a>
@@ -1426,6 +1446,15 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
           </div>
         </div>
       </div>`;
+  },
+
+  /** „In der Umgebung“: bis zu fünf eigene Plätze im Umkreis von UMGEBUNG_KM, nächste zuerst (z. B. die nächste Versorgung). */
+  umgebungHtml(p) {
+    const nahe = (this.daten?.plaetze || []).filter((q) => q.id !== p.id).map((q) => [q, km(p.lat, p.lon, q.lat, q.lon)])
+      .filter(([, d]) => d <= UMGEBUNG_KM).sort((a, b) => a[1] - b[1]).slice(0, 5);
+    if (!nahe.length) return "";
+    return this.klappe("umgebung", "map-marker-distance", "In der Umgebung", `${plural(nahe.length, "Platz", "Plätze")} bis ${UMGEBUNG_KM} km`,
+      `<ul class="umgebung">${nahe.map(([q, d]) => `<li><a href="${platzLink(q.id)}" style="${artFarbe(q.art)}">${icon(artName(q.art))}<span>${esc(q.name)}<small>${esc(q.art || "ohne Art")}</small></span><b>${kmText(d)}</b></a></li>`).join("")}</ul>`);
   },
 
   /** „Gemessen“ (nur HA-Bestand): Solar-Ausbeute und je Jahreszeit, Verbrauch, Nachttemperatur aus dem Steckbrief von HA – wie in der Pi-Webapp. */

@@ -4,9 +4,9 @@
  * Formate: GPX, KML/KMZ, GeoJSON, Google Takeout (Saved Places.json, Listen als CSV), CSV (auch Garmin-POI ohne Kopfzeile), Fotos mit GPS.
  * Geschrieben wird hier nichts. Alle Inhalte gelten als fremd: nur Text und Zahlen, geprüft und gekürzt.
  */
-import { zipLesen } from "./zip.js?v=27";
-import { koordinatenLesen, gueltigeKoordinaten, km, AUSSTATTUNG_KEYS, PREIS_MAX } from "./plaetze.js?v=27";
-import { exifLesen } from "./daten.js?v=27";
+import { zipLesen } from "./zip.js?v=28";
+import { koordinatenLesen, gueltigeKoordinaten, km, AUSSTATTUNG_KEYS, PREIS_MAX } from "./plaetze.js?v=28";
+import { exifLesen } from "./daten.js?v=28";
 
 const MAX_BYTE = 50e6, MAX_PLAETZE = 5000;
 const FOTO_KM = 0.3; // Fotos im Umkreis gehören zu einem Platz
@@ -31,6 +31,7 @@ const tag = (x) => {
 };
 const artAus = (x) => {
   const t = String(x ?? "").toLowerCase();
+  if (/versorgung|waschsalon|laundr|wasserstelle|trinkwasser|brunnen|fountain|water point|dump ?station|service ?area|\bborne\b/.test(t)) return "Versorgung";
   if (/campingplatz|campground|camp ?site|camping/.test(t)) return "Campingplatz";
   if (/stellplatz|motorhome|wohnmobil|\baire\b|rv park/.test(t)) return "Stellplatz";
   if (/parkplatz|parking|car park|\bparken\b/.test(t)) return "Parkplatz";

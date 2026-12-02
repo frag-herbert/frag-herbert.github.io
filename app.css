@@ -6,7 +6,7 @@
   --akzent: #0e6b5c; --auf-akzent: #ffffff; --zart: #dcefe8; --auf-zart: #0a5145;
   --stern: #e59a12; --offen: #f2a71b; --offen-zart: #fff3da; --auf-offen: #7a4d00; --hier: #1f6feb; --hier-zart: #e2edfe; --auf-hier: #1453b8;
   --gut: #2f8a4a; --warn: #c23b2e; --warn-zart: #fdeae7;
-  --art-Parkplatz: #5b6bb0; --art-Natur: #3b8a4c; --art-Stellplatz: #0f7a8a; --art-Campingplatz: #c4652a; --art-: #7a857f;
+  --art-Parkplatz: #5b6bb0; --art-Natur: #3b8a4c; --art-Stellplatz: #0f7a8a; --art-Campingplatz: #c4652a; --art-Versorgung: #9a4f96; --art-: #7a857f;
   --glas: rgba(255, 255, 255, 0.9); --schatten: 0 1px 3px rgba(20, 35, 28, 0.12), 0 10px 34px rgba(20, 35, 28, 0.18);
   --oben: env(safe-area-inset-top, 0px); --unten: env(safe-area-inset-bottom, 0px);
   --rund: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif;
@@ -18,7 +18,7 @@
   --akzent: #4fc3a8; --auf-akzent: #06241d; --zart: #17392f; --auf-zart: #86dcc7;
   --stern: #f5b53d; --offen: #f5b53d; --offen-zart: #362a12; --auf-offen: #f8cf83; --hier: #5b9dff; --hier-zart: #172a47; --auf-hier: #a3c8ff;
   --gut: #6cc884; --warn: #ff8a7c; --warn-zart: #3b1c18;
-  --art-Parkplatz: #8b9ae0; --art-Natur: #6cbf7c; --art-Stellplatz: #4cb5c6; --art-Campingplatz: #e8935a; --art-: #93a39b;
+  --art-Parkplatz: #8b9ae0; --art-Natur: #6cbf7c; --art-Stellplatz: #4cb5c6; --art-Campingplatz: #e8935a; --art-Versorgung: #d08bcc; --art-: #93a39b;
   --glas: rgba(31, 43, 39, 0.92); --schatten: 0 1px 3px rgba(0, 0, 0, 0.5), 0 12px 36px rgba(0, 0, 0, 0.55);
   color-scheme: dark;
 }
@@ -118,8 +118,10 @@ body.mit-detail #uebersicht { display: none; }
 .sortierung { display: flex; align-items: center; gap: 4px; color: var(--akzent); font-weight: 600; }
 .sortierung .i { width: 17px; height: 17px; }
 #listenkopf .sortierung { margin-left: auto; }
-#sortrichtung { width: 32px; height: 32px; color: var(--akzent); margin-left: 2px; }
-#sortrichtung .i { width: 18px; height: 18px; }
+/* Reihenfolge in Worten („neueste zuerst“) statt eines Pfeils */
+#sortrichtung { display: inline-flex; align-items: center; gap: 3px; min-height: 32px; padding: 0 2px 0 8px; border: 0; background: none; color: var(--grau); font-size: 13.5px; white-space: nowrap; }
+#sortrichtung .i { width: 16px; height: 16px; }
+#zaehler { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sortierung select { field-sizing: content; border: 0; background: none; -webkit-appearance: none; appearance: none; color: inherit; font-weight: 600; padding: 6px 2px; text-align: right; text-align-last: right; }
 .jahr { padding: 14px 16px 4px; font: 700 13px var(--rund); color: var(--grau); }
 /* Bei Filter/Suche: Treffer sichtbar vom Platz „Der Camper steht hier“ abgesetzt */
@@ -237,6 +239,14 @@ details.klappe { border-bottom: 1px solid var(--linie); }
 .balken i { display: block; height: 100%; border-radius: 4px; background: var(--gut); }
 .balken.mittel i { background: var(--stern); }
 .balken.schwach i { background: var(--warn); }
+/* Details: „In der Umgebung“ – eigene Plätze in der Nähe */
+.umgebung { margin: 0 0 0 -34px; padding: 0; list-style: none; }
+.umgebung a { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 0; color: inherit; text-decoration: none; }
+.umgebung li + li a { border-top: 1px solid var(--linie); }
+.umgebung .i { color: var(--farbe); }
+.umgebung span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.umgebung small { display: block; color: var(--grau); font-weight: 400; font-size: 13px; }
+.umgebung b { color: var(--grau); font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
 .besuche { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
 .besuche li { position: relative; padding-left: 18px; font-size: 14.5px; }
 .besuche li::before { content: ""; position: absolute; left: 0; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--flaeche3); }
@@ -268,6 +278,7 @@ textarea { min-height: 120px; resize: vertical; line-height: 1.5; }
 .formfotos .fotoplus { background: var(--zart); }
 form #fortschritt:not(:empty) { margin: 0; }
 .artwahl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.artwahl .wahl:last-child:nth-child(odd) { grid-column: 1 / -1; } /* ungerade Zahl an Arten: die letzte über die ganze Breite */
 .wahl { position: relative; display: flex; align-items: center; gap: 9px; min-height: 46px; padding: 6px 12px; border-radius: 14px; background: var(--flaeche2); cursor: pointer; font-size: 14.5px; min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
 .wahl input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .wahl .i { color: var(--farbe, var(--grau)); }

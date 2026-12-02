@@ -57,6 +57,12 @@ Tester haben echte Daten in ihrem Browser. Jede neue Version muss Datenbank und 
   Schlüssel): betrifft nur Formular, Details, Filter und Suche. Die Daten behalten alle bekannten Aktivitäten; beim Speichern
   bleiben ausgeblendete, wie sie waren. Neu in 0.21.0: Aktivität `fahrrad`, Ausstattung `waschmaschine` (auch in HA).
 
+## Arten
+
+Parkplatz, Natur, Stellplatz, Campingplatz und (seit 0.22.0) **Versorgung**: Orte nur mit Dienstleistungen wie Waschsalon, Wasserstelle
+oder Entsorgung – was es dort gibt, steht in der Ausstattung (Wasser, Entsorgung, Waschmaschine …). Home Assistant nimmt die Art als Text an;
+ältere App-Versionen kennen „Versorgung“ nicht und lassen die Art beim Einlesen leer.
+
 ## Home Assistant (optional)
 
 Wer eine eigene Home Assistant mit der Integration `frag_herbert` hat, kann sich unter Einstellungen → Home Assistant verbinden.

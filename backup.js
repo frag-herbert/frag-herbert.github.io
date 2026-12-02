@@ -4,9 +4,9 @@
  * Vermerke (KONZEPT-WEBAPP.md 12.8.6): „entfernt“ = endgültig entfernte Plätze { id, zeit }, Fotos mit „geloescht“ = gelöschte Fotos
  * (ohne Bilddateien). Ältere Versionen ignorieren beides.
  */
-import { speicher, BESTAND } from "./speicher.js?v=27";
-import { zipLesen, zipSchreiben } from "./zip.js?v=27";
-import { platzPruefen, fotoPruefen, vermerkPruefen, zusammenfuehren, letzteAenderung, tagVon } from "./plaetze.js?v=27";
+import { speicher, BESTAND } from "./speicher.js?v=28";
+import { zipLesen, zipSchreiben } from "./zip.js?v=28";
+import { platzPruefen, fotoPruefen, vermerkPruefen, zusammenfuehren, letzteAenderung, tagVon } from "./plaetze.js?v=28";
 
 const FORMAT = "frag-herbert", FASSUNG = 1;
 

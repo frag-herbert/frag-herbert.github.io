@@ -31,8 +31,8 @@ export const EBENEN = {
 
 /** Farben je Art (Marker auf der Karte, Symbole in Liste und Details; gleiche Werte wie --art-* in app.css). */
 export const ART_FARBEN = {
-  hell: { Parkplatz: "#5b6bb0", Natur: "#3b8a4c", Stellplatz: "#0f7a8a", Campingplatz: "#c4652a", "": "#7a857f" },
-  dunkel: { Parkplatz: "#8b9ae0", Natur: "#6cbf7c", Stellplatz: "#4cb5c6", Campingplatz: "#e8935a", "": "#93a39b" },
+  hell: { Parkplatz: "#5b6bb0", Natur: "#3b8a4c", Stellplatz: "#0f7a8a", Campingplatz: "#c4652a", Versorgung: "#9a4f96", "": "#7a857f" },
+  dunkel: { Parkplatz: "#8b9ae0", Natur: "#6cbf7c", Stellplatz: "#4cb5c6", Campingplatz: "#e8935a", Versorgung: "#d08bcc", "": "#93a39b" },
 };
 
 const HELL = {
