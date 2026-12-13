@@ -4,21 +4,21 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=29";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=29";
-import { speicher, BESTAND } from "./speicher.js?v=29";
-import { ha } from "./ha.js?v=29";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=29";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=29";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=29";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=29";
-import { Karte } from "./karte.js?v=29";
-import { EBENEN } from "./kartenstil.js?v=29";
-import { Blatt } from "./blatt.js?v=29";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=29";
-import { landName, landSuchen } from "./laender.js?v=29";
+import { icon } from "./icons.js?v=30";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=30";
+import { speicher, BESTAND } from "./speicher.js?v=30";
+import { ha } from "./ha.js?v=30";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=30";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=30";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=30";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=30";
+import { Karte } from "./karte.js?v=30";
+import { EBENEN } from "./kartenstil.js?v=30";
+import { Blatt } from "./blatt.js?v=30";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=30";
+import { landName, landSuchen } from "./laender.js?v=30";
 
-const VERSION = "0.22.1";
+const VERSION = "0.22.2";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, Änderungen gehen zurück nach HA (KONZEPT-WEBAPP.md 12.2.1)
 const HA_TAKT_S = 60; // Abgleich mit HA, solange die App sichtbar ist (nur Änderungen: auf dem Pi ca. 13 ms, ca. 11 KB)
@@ -873,10 +873,11 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     if (!d.open) this.fensterOeffnen("#backup");
   },
 
-  /** Fertigen Export sichern oder teilen (iPhone/Android: Teilen-Menü, sonst Download). Nur „alle mit Fotos“ zählt als Backup. */
+  /** Fertigen Export sichern oder teilen (iPhone: Teilen-Menü, sonst Download). Nur „alle mit Fotos“ zählt als Backup. */
   exportSichern(e, bild) {
     const d = $("#backup");
-    const teilen = !!navigator.canShare?.({ files: e.dateien }) && (ios || /Android/.test(navigator.userAgent));
+    // nur iOS: Chrome auf Android lehnt .zip und .kml im Teilen-Menü ab („Permission denied“), obwohl canShare true meldet
+    const teilen = ios && !!navigator.canShare?.({ files: e.dateien });
     const mb = (e.groesse / 1048576).toFixed(1).replace(".", ",");
     bild(`<p>${plural(e.plaetze, "Platz", "Plätze")}${e.fotos ? ` und ${plural(e.fotos, "Foto", "Fotos")}` : ""}, ${mb} MB${e.dateien.length > 1 ? `, aufgeteilt in ${e.dateien.length} Dateien. Zum Einlesen alle nacheinander öffnen.` : "."}${e.fehlend ? ` ${plural(e.fehlend, "Foto fehlt", "Fotos fehlen")}, weil die Bilddaten nicht lesbar sind.` : ""}</p>
       <p class="grau klein">${teilen ? "Zum Sichern „In Dateien sichern“ und iCloud Drive wählen, dann überlebt es auch ein verlorenes Gerät." : "Lege die Datei am besten in einen Ordner, der selbst gesichert wird."} Die Datei enthält die genauen Orte.</p>`,
