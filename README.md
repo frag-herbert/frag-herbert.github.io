@@ -62,9 +62,10 @@ Tester haben echte Daten in ihrem Browser. Jede neue Version muss Datenbank und 
 
 ## Arten
 
-Parkplatz, Natur, Stellplatz, Campingplatz und (seit 0.22.0) **Versorgung**: Orte nur mit Dienstleistungen wie Waschsalon, Wasserstelle
+Parkplatz, Natur, Stellplatz, Campingplatz, (seit 0.22.0) **Versorgung** und (seit 0.23.1) **Freizeit** (Plätze bei einer Freizeit- oder
+Sporteinrichtung: Kletterhalle, Pumptrack, Skatepark, Schwimmbad …). Versorgung: Orte nur mit Dienstleistungen wie Waschsalon, Wasserstelle
 oder Entsorgung – was es dort gibt, steht in der Ausstattung (Wasser, Entsorgung, Waschmaschine …). Home Assistant nimmt die Art als Text an;
-ältere App-Versionen kennen „Versorgung“ nicht und lassen die Art beim Einlesen leer.
+ältere App-Versionen kennen neuere Arten nicht und lassen die Art beim Einlesen leer.
 
 ## Home Assistant (optional)
 

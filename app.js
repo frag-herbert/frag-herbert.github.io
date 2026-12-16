@@ -4,21 +4,21 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=31";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=31";
-import { speicher, BESTAND } from "./speicher.js?v=31";
-import { ha } from "./ha.js?v=31";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=31";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=31";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=31";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=31";
-import { Karte } from "./karte.js?v=31";
-import { EBENEN } from "./kartenstil.js?v=31";
-import { Blatt } from "./blatt.js?v=31";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=31";
-import { landName, landSuchen } from "./laender.js?v=31";
+import { icon } from "./icons.js?v=32";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=32";
+import { speicher, BESTAND } from "./speicher.js?v=32";
+import { ha } from "./ha.js?v=32";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=32";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=32";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=32";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=32";
+import { Karte } from "./karte.js?v=32";
+import { EBENEN } from "./kartenstil.js?v=32";
+import { Blatt } from "./blatt.js?v=32";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=32";
+import { landName, landSuchen } from "./laender.js?v=32";
 
-const VERSION = "0.23.0";
+const VERSION = "0.23.1";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, Änderungen gehen zurück nach HA (KONZEPT-WEBAPP.md 12.2.1)
 const HA_TAKT_S = 60; // Abgleich mit HA, solange die App sichtbar ist (nur Änderungen: auf dem Pi ca. 13 ms, ca. 11 KB)
@@ -26,7 +26,8 @@ const ERINNERN_TAGE = TESTVERSION ? 7 : 14; // Backup-Erinnerung frühestens so 
 
 // Symbole = Namen aus icons.js (Material Design Icons, wie in der HA-Karte)
 // Versorgung: Orte nur mit Dienstleistungen (Waschsalon, Wasserstelle, Entsorgung …), meist ohne Übernachtung
-const ARTEN = [["Parkplatz", "parking"], ["Natur", "pine-tree"], ["Stellplatz", "rv-truck"], ["Campingplatz", "tent"], ["Versorgung", "faucet"]];
+// Freizeit: Plätze bei einer Freizeit- oder Sporteinrichtung (Kletterhalle, Pumptrack, Skatepark, Schwimmbad …)
+const ARTEN = [["Parkplatz", "parking"], ["Natur", "pine-tree"], ["Stellplatz", "rv-truck"], ["Campingplatz", "tent"], ["Versorgung", "faucet"], ["Freizeit", "stadium-variant"]];
 const ART_SYMBOL = Object.fromEntries(ARTEN);
 const AUSSTATTUNG = [["strom", "Strom", "power-plug"], ["entsorgung", "Entsorgung", "water-sync"], ["wasser", "Wasser", "water-pump"],
   ["dusche", "Dusche", "shower-head"], ["muell", "Müll", "trash-can-outline"], ["toilette", "Toilette", "toilet"], ["waschmaschine", "Waschmaschine", "washing-machine"]];

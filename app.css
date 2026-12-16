@@ -6,7 +6,7 @@
   --akzent: #0e6b5c; --auf-akzent: #ffffff; --zart: #dcefe8; --auf-zart: #0a5145;
   --stern: #e59a12; --offen: #f2a71b; --offen-zart: #fff3da; --auf-offen: #7a4d00; --hier: #1f6feb; --hier-zart: #e2edfe; --auf-hier: #1453b8;
   --gut: #2f8a4a; --warn: #c23b2e; --warn-zart: #fdeae7;
-  --art-Parkplatz: #5b6bb0; --art-Natur: #3b8a4c; --art-Stellplatz: #0f7a8a; --art-Campingplatz: #c4652a; --art-Versorgung: #9a4f96; --art-: #7a857f;
+  --art-Parkplatz: #5b6bb0; --art-Natur: #3b8a4c; --art-Stellplatz: #0f7a8a; --art-Campingplatz: #c4652a; --art-Versorgung: #9a4f96; --art-Freizeit: #b5466b; --art-: #7a857f;
   --glas: rgba(255, 255, 255, 0.9); --schatten: 0 1px 3px rgba(20, 35, 28, 0.12), 0 10px 34px rgba(20, 35, 28, 0.18);
   --oben: env(safe-area-inset-top, 0px); --unten: env(safe-area-inset-bottom, 0px);
   --rund: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif;
@@ -18,7 +18,7 @@
   --akzent: #4fc3a8; --auf-akzent: #06241d; --zart: #17392f; --auf-zart: #86dcc7;
   --stern: #f5b53d; --offen: #f5b53d; --offen-zart: #362a12; --auf-offen: #f8cf83; --hier: #5b9dff; --hier-zart: #172a47; --auf-hier: #a3c8ff;
   --gut: #6cc884; --warn: #ff8a7c; --warn-zart: #3b1c18;
-  --art-Parkplatz: #8b9ae0; --art-Natur: #6cbf7c; --art-Stellplatz: #4cb5c6; --art-Campingplatz: #e8935a; --art-Versorgung: #d08bcc; --art-: #93a39b;
+  --art-Parkplatz: #8b9ae0; --art-Natur: #6cbf7c; --art-Stellplatz: #4cb5c6; --art-Campingplatz: #e8935a; --art-Versorgung: #d08bcc; --art-Freizeit: #e88aa8; --art-: #93a39b;
   --glas: rgba(31, 43, 39, 0.92); --schatten: 0 1px 3px rgba(0, 0, 0, 0.5), 0 12px 36px rgba(0, 0, 0, 0.55);
   color-scheme: dark;
 }
@@ -141,9 +141,11 @@ body.mit-detail #uebersicht { display: none; }
 .etikett.merk { display: inline-flex; align-items: center; gap: 3px; background: var(--zart); color: var(--auf-zart); }
 .etikett.merk .i { width: 13px; height: 13px; }
 /* Formular: „Will ich hin“ als Schalterzeile */
-.merkzeile { background: var(--flaeche2); border-radius: 14px; padding: 8px 14px; min-height: 0; }
-.merkzeile > span:first-child { display: block; }
-.merkzeile > span .i { display: inline-block; vertical-align: -4px; width: 18px; height: 18px; margin-right: 6px; color: var(--akzent); }
+/* .zeile.merkzeile: .zeile (weiter unten) setzt sonst padding 8px 0 – die Zeile klebte am Rand */
+.zeile.merkzeile { background: var(--flaeche2); border-radius: 14px; padding: 10px 14px; min-height: 0; }
+.zeile.merkzeile > span:first-child { display: block; }
+.zeile.merkzeile small { margin-top: 2px; }
+.zeile.merkzeile > span .i { display: inline-block; vertical-align: -4px; width: 18px; height: 18px; margin-right: 6px; color: var(--akzent); }
 .zeile1, .zeile2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .zeile1 { display: flex; align-items: center; gap: 9px; margin-top: 2px; }
 .zeile1 .art { display: inline-flex; align-items: center; gap: 5px; color: var(--farbe); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
