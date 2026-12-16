@@ -2,10 +2,10 @@
  * Datenschicht: liest und schreibt die lokale Datenbank (speicher.js) und liefert der Oberfläche fertige Plätze (plaetze.js).
  * Im Bestand „ha“ (Kopie aus Home Assistant, nur lesen) kommen fehlende Bilder bei Bedarf aus HA (ha.js).
  */
-import { speicher, BESTAND } from "./speicher.js?v=30";
-import { ha } from "./ha.js?v=30";
-import { aufbereiten, neuerBesuch, neuerPlatz, neueId, platzBei, setzen, jetztIso, lokal, PAPIERKORB_TAGE } from "./plaetze.js?v=30";
-import { laenderLaden, landVon, landSuchen } from "./laender.js?v=30";
+import { speicher, BESTAND } from "./speicher.js?v=31";
+import { ha } from "./ha.js?v=31";
+import { aufbereiten, neuerBesuch, neuerPlatz, neueId, platzBei, setzen, jetztIso, lokal, PAPIERKORB_TAGE } from "./plaetze.js?v=31";
+import { laenderLaden, landVon, landSuchen } from "./laender.js?v=31";
 
 export const APP_URL = new URL("./", location.href).href.split(/[?#]/)[0];
 export const SPEICHER = { ansicht: "herbert-ansicht", hinweise: "herbert-hinweise" };
@@ -40,9 +40,8 @@ export const quelle = {
   // ------------------------------------------------------------ Plätze
   async anlegen({ lat, lon, besuch }) {
     const p = neuerPlatz({ lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6, land: await landSuchen(lat, lon), besuche: besuch ? [neuerBesuch(besuch)] : [] });
-    if (BESTAND === "ha") {
-      // In HA gibt es keine Plätze ohne Besuch; ID = Minute der Ankunft wie bei der Erkennung auf dem Pi (falls frei)
-      if (!p.besuche.length) throw new Error("Plätze in Home Assistant brauchen einen Besuch.");
+    if (BESTAND === "ha" && p.besuche.length) {
+      // ID = Minute der Ankunft wie bei der Erkennung auf dem Pi (falls frei); ohne Besuch („nicht besucht“) bleibt die zufällige ID
       const id = p.besuche[0].ankunft.slice(0, 16);
       if (!(await speicher.platz(id))) p.id = p.besuche[0].id = id;
     }
@@ -75,14 +74,13 @@ export const quelle = {
       // HA-Bestand: ID = Minute der Ankunft wie bei der Erkennung auf dem Pi (falls frei)
       if (BESTAND === "ha" && !p.besuche.some((x) => x.id === neu.ankunft.slice(0, 16))) neu.id = neu.ankunft.slice(0, 16);
       p.besuche.push(neu);
+      setzen(p, { vorgemerkt: false }); // „Will ich hin“ ist mit dem Besuch erledigt
     }, { ha: true });
     return neu.id;
   },
   besuchAendern: (id, besuch, werte) => speicher.platzAendern(id, (p) => {
     const b = p.besuche.find((x) => x.id === besuch);
     if (!b) throw new Error("Besuch nicht gefunden");
-    // Plätze ohne Besuch („vorgemerkt“) gibt es in HA nicht (KONZEPT-WEBAPP.md 12.2.2)
-    if (BESTAND === "ha" && werte.weg && !p.besuche.some((x) => x.id !== besuch && !x.weg)) throw new Error("Der letzte Besuch eines Platzes aus Home Assistant lässt sich nicht löschen – lösche stattdessen den Platz.");
     Object.assign(b, werte, { t: jetztIso() });
   }, { ha: true }),
   /** Handangabe nur, wo sie vom automatischen Wert abweicht (aus HA: naechte_auto, sonst „im“); gleich → zurück auf automatisch. */

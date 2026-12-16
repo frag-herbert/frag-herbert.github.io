@@ -256,13 +256,12 @@ export const speicher = {
    */
   /**
    * HA-Bestand (Stufe 2e): Plätze und Fotos aus der Import-Vorschau übernehmen – in die Kopie und in die Warteschlangen; HA bekommt sie beim
-   * nächsten Abgleich. Plätze ohne Besuch gibt es in HA nicht (übersprungen); Löschvermerke der Quelle gelten hier nicht.
+   * nächsten Abgleich (auch Plätze ohne Besuch, „nicht besucht“); Löschvermerke der Quelle gelten hier nicht.
    */
   haImport: ({ schreiben, fotos = [], bilder = new Map() }) => schreibend(["plaetze", "fotos", "bilder"], async (s) => {
-    const z = { neu: 0, aktualisiert: 0, fotos: 0, ohneBesuch: 0, entfernt: 0, fotosEntfernt: 0, behalten: 0, fotosUebersprungen: 0 };
+    const z = { neu: 0, aktualisiert: 0, fotos: 0, entfernt: 0, fotosEntfernt: 0, behalten: 0, fotosUebersprungen: 0 };
     const bekannt = new Set(await warten(s.fotos.getAllKeys())), geschrieben = new Set();
     for (const p of schreiben) {
-      if (!p.besuche.some((b) => !b.weg)) { z.ohneBesuch++; continue; }
       const alt = await warten(s.plaetze.get(p.id));
       s.plaetze.put(p);
       geschrieben.add(p.id);

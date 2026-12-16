@@ -4,21 +4,21 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=30";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=30";
-import { speicher, BESTAND } from "./speicher.js?v=30";
-import { ha } from "./ha.js?v=30";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=30";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=30";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=30";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=30";
-import { Karte } from "./karte.js?v=30";
-import { EBENEN } from "./kartenstil.js?v=30";
-import { Blatt } from "./blatt.js?v=30";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=30";
-import { landName, landSuchen } from "./laender.js?v=30";
+import { icon } from "./icons.js?v=31";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=31";
+import { speicher, BESTAND } from "./speicher.js?v=31";
+import { ha } from "./ha.js?v=31";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=31";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=31";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=31";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=31";
+import { Karte } from "./karte.js?v=31";
+import { EBENEN } from "./kartenstil.js?v=31";
+import { Blatt } from "./blatt.js?v=31";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=31";
+import { landName, landSuchen } from "./laender.js?v=31";
 
-const VERSION = "0.22.2";
+const VERSION = "0.23.0";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, Änderungen gehen zurück nach HA (KONZEPT-WEBAPP.md 12.2.1)
 const HA_TAKT_S = 60; // Abgleich mit HA, solange die App sichtbar ist (nur Änderungen: auf dem Pi ca. 13 ms, ca. 11 KB)
@@ -57,7 +57,7 @@ const NUR_MIT_BESUCHEN = ["zuletzt", "naechte", "besuche"]; // Sortierungen, die
 const OHNE_WERT = { zuletzt: (p) => !p.letzter_besuch, entfernung: (p) => p._km === null || p._km === undefined, preis: (p) => p.preis === null || p.preis === undefined };
 const UMGEBUNG_KM = 25; // Details: eigene Plätze „In der Umgebung“
 const ENTFERNUNG_FILTER = [[0, "alle"], [5, "bis 5 km"], [10, "bis 10 km"], [25, "bis 25 km"], [50, "bis 50 km"], [100, "bis 100 km"], [250, "bis 250 km"]];
-const FILTER_LEER = { arten: [], laender: [], ausstattung: [], aktivitaeten: [], maxPreis: -1, minSterne: 0, unbeschrieben: false, vorgemerkt: false, maxKm: 0, ohneNotiz: false };
+const FILTER_LEER = { arten: [], laender: [], ausstattung: [], aktivitaeten: [], maxPreis: -1, minSterne: 0, unbeschrieben: false, vorgemerkt: false, unbesucht: false, maxKm: 0, ohneNotiz: false };
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (z) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[z]));
@@ -455,7 +455,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
 
   filterZahl() {
     const a = this.ansicht;
-    return a.arten.length + a.laender.length + a.ausstattung.length + a.aktivitaeten.length + (a.maxPreis >= 0) + (a.minSterne > 0) + a.unbeschrieben + !!a.vorgemerkt + (a.maxKm > 0) + !!a.ohneNotiz;
+    return a.arten.length + a.laender.length + a.ausstattung.length + a.aktivitaeten.length + (a.maxPreis >= 0) + (a.minSterne > 0) + a.unbeschrieben + !!a.vorgemerkt + (!!a.unbesucht && this.besucheAn()) + (a.maxKm > 0) + !!a.ohneNotiz;
   },
 
   chip(gruppe, wert, text, an, stil = "") {
@@ -491,7 +491,8 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       gruppe("Entfernung", ENTFERNUNG_FILTER.map(([w, t]) => this.chip("km", w, t, a.maxKm === w)).join("") +
         (ha.verbunden ? this.chip("bezug", "geraet", `${icon("cellphone")}von diesem Gerät`, a.bezug !== "camper") + this.chip("bezug", "camper", `${icon("rv-truck")}vom Camper`, a.bezug === "camper") : "")) +
       (a.maxKm && !this.bezugsort() ? `<p class="grau klein">${a.bezug === "camper" ? "Der Standort des Campers ist noch nicht bekannt." : "Der Standort dieses Geräts ist nicht bekannt."} Bis dahin gilt der Entfernungsfilter nicht.</p>` : "") +
-      gruppe("Stand", this.chip("unbeschrieben", "", `${icon("pencil")}unbeschrieben`, a.unbeschrieben) + this.chip("ohneNotiz", "", `${icon("note-off-outline")}ohne Notiz`, a.ohneNotiz) + (HA ? "" : this.chip("vorgemerkt", "", `${icon("bookmark")}will ich hin`, a.vorgemerkt))) +
+      gruppe("Stand", this.chip("unbeschrieben", "", `${icon("pencil")}unbeschrieben`, a.unbeschrieben) + this.chip("ohneNotiz", "", `${icon("note-off-outline")}ohne Notiz`, a.ohneNotiz) + this.chip("vorgemerkt", "", `${icon("bookmark")}will ich hin`, a.vorgemerkt) +
+        (this.besucheAn() ? this.chip("unbesucht", "", `${icon("map-marker-question-outline")}nicht besucht`, a.unbesucht) : "")) +
       `</div><div class="f-fuss"><button class="knopf" data-gruppe="zuruecksetzen" ${this.filterZahl() ? "" : "disabled"}>Zurücksetzen</button>
         <button class="knopf haupt" data-zu>${plural(this.gefiltert().length, "Platz", "Plätze")} anzeigen</button></div>`;
     d.querySelector(".f-rollen").scrollTop = rollen;
@@ -509,6 +510,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     else if (gruppe === "gut") a.minSterne = a.minSterne >= 4 ? 0 : 4;
     else if (gruppe === "unbeschrieben") a.unbeschrieben = !a.unbeschrieben;
     else if (gruppe === "vorgemerkt") a.vorgemerkt = !a.vorgemerkt;
+    else if (gruppe === "unbesucht") a.unbesucht = !a.unbesucht;
     else if (gruppe === "ohneNotiz") a.ohneNotiz = !a.ohneNotiz;
     else if (gruppe === "km") a.maxKm = Number(wert);
     else if (gruppe === "bezug") { a.bezug = wert; if (wert === "camper") this.camperHolen(); }
@@ -615,6 +617,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       this.besucheSetzen(e.target.checked);
       this.sortierungZeichnen();
       this.listeHtml = this.detailHtml = null; // alles neu zeichnen: Besuche ein- oder ausblenden
+      this.karte?.markerNeu();
       this.hinweisWaehlen();
       this.zeichnen();
       this.meldung(e.target.checked ? "Besuche und Übernachtungen sind an." : "Besuche und Übernachtungen sind ausgeblendet – nichts gelöscht.");
@@ -916,7 +919,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         <label class="zeile wahlzeile">${icon("map")}<span>Datei wählen<small>Backup, GPX, KML/KMZ, GeoJSON, CSV oder Google Takeout („Saved Places.json“)</small></span><input type="file" id="i-datei" hidden></label>
         <label class="zeile wahlzeile">${icon("image-plus")}<span>Fotos mit Ort<small>Legt Plätze dort an, wo die Fotos aufgenommen wurden</small></span><input type="file" id="i-fotos" accept="image/jpeg,image/*" multiple hidden></label>${android ? `
         <label class="zeile wahlzeile">${icon("image-plus")}<span>Fotos mit Ort aus „Dateien“<small>Falls die Fotos sonst keinen Ort haben: Die Foto-Auswahl von Android entfernt ihn</small></span><input type="file" id="i-fotodateien" multiple hidden></label>` : ""}</div>
-        <p class="grau klein">${HA ? "Vor dem Übernehmen siehst du, was gefunden wurde. In Home Assistant gibt es nur Plätze mit Besuch: Einträge ohne Datum werden übersprungen. Übernommenes geht beim nächsten Abgleich nach Home Assistant."
+        <p class="grau klein">${HA ? "Vor dem Übernehmen siehst du, was gefunden wurde. Übernommenes geht beim nächsten Abgleich nach Home Assistant."
           : "Vor dem Übernehmen siehst du, was gefunden wurde. Nichts wird hochgeladen."}</p></div>`;
     $("#i-datei").onchange = (e) => { const f = e.target.files[0]; if (f) this.importLesen(f); };
     for (const i of ["#i-fotos", "#i-fotodateien"]) if ($(i)) $(i).onchange = (e) => { const f = [...e.target.files]; if (f.length) this.importFotos(f, i === "#i-fotodateien"); };
@@ -937,14 +940,12 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     if (r.backup) return this.einspielenZeigen(datei);
     const { plaetze: bestand } = await speicher.alles();
     await quelle.laenderLaden(); // Land aus den Koordinaten, wo die Datei keines nennt
+    // HA-Bestand: das Datum ist zuerst der Besuch (abwählbar); Einträge ohne Datum kommen als „nicht besucht“
     let tauschen = false, besuche = HA, art = "", eintraege, aus, antworten;
     const mitDatum = r.kandidaten.some((k) => k.datum), ohneArt = r.kandidaten.some((k) => !k.art);
-    // HA-Bestand: Plätze brauchen einen Besuch → das Datum der Datei ist immer der Besuch; Einträge ohne Datum gehen nicht
-    if (HA && !mitDatum) return this.importFehler("Die Einträge haben kein Datum. In Home Assistant gibt es nur Plätze mit Besuch – importiere die Datei unter „Auf diesem Gerät“ und trage dort Besuche ein.");
-    const ohneDatum = HA ? r.kandidaten.filter((k) => !k.datum).length : 0;
     // Ohne IDs und Änderungszeiten zählt nur der Ort. Treffer im Umkreis bleiben abgewählt, außer gleicher Name ≤ 30 m (füllt nur leere Felder).
     const rechnen = () => {
-      const kand = HA ? r.kandidaten.filter((k) => k.datum) : r.kandidaten; // HA-Bestand: ohne Datum kein Besuch, kein Platz
+      const kand = r.kandidaten;
       ({ eintraege } = abgleichen({ bestand, plaetze: quelle.kandidatenAlsPlaetze(kand, { besuche, art }), mitZeiten: false }));
       eintraege.forEach((e, i) => (e.k = kand[i]));
       antworten = eintraege.map(() => []);
@@ -956,8 +957,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       kopf: () => `${r.doppelt || r.ohneOrt || r.fotolinks || r.bilderFehlen ? `<p class="grau klein">${[r.doppelt && `${plural(r.doppelt, "Eintrag war", "Einträge waren")} doppelt.`, r.ohneOrt && `${plural(r.ohneOrt, "Eintrag hat", "Einträge haben")} keine Koordinaten und ${r.ohneOrt === 1 ? "fehlt" : "fehlen"}.`,
           r.fotolinks && `${plural(r.fotolinks, "Fotolink ins Netz wird", "Fotolinks ins Netz werden")} nicht geladen.`, r.bilderFehlen && `${plural(r.bilderFehlen, "Bild fehlt", "Bilder fehlen")} in der Datei.`].filter(Boolean).join(" ")}</p>` : ""}
         ${r.tauschbar ? `<label class="zeile"><span>Breite und Länge vertauschen<small>Falls die Koordinaten unten nicht stimmen können</small></span><input type="checkbox" class="schalter" id="i-tausch" ${tauschen ? "checked" : ""}></label>` : ""}
-        ${ohneDatum ? `<p class="grau klein">${plural(ohneDatum, "Eintrag hat", "Einträge haben")} kein Datum und ${ohneDatum === 1 ? "wird" : "werden"} übersprungen (in Home Assistant gibt es nur Plätze mit Besuch).</p>` : ""}
-        ${HA || !this.besucheAn() ? "" : mitDatum ? `<label class="zeile"><span>Datum als Besuch übernehmen<small>Aus: die Plätze kommen ohne Besuch. Bei GPX ist das Datum oft nur der Tag des Speicherns.</small></span><input type="checkbox" class="schalter" id="i-besuche" ${besuche ? "checked" : ""}></label>` : `<p class="grau klein">Die Plätze kommen ohne Besuch; Besuche kannst du danach eintragen.</p>`}
+        ${!this.besucheAn() ? "" : mitDatum ? `<label class="zeile"><span>Datum als Besuch übernehmen<small>Aus: die Plätze kommen ohne Besuch. Bei GPX ist das Datum oft nur der Tag des Speicherns.</small></span><input type="checkbox" class="schalter" id="i-besuche" ${besuche ? "checked" : ""}></label>` : `<p class="grau klein">Die Plätze kommen ohne Besuch; Besuche kannst du danach eintragen.</p>`}
         ${ohneArt ? `<label class="zeile"><span>Art, wo sie fehlt</span><select id="i-art"><option value="">offen lassen</option>${ARTEN.map(([t]) => `<option ${t === art ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : ""}`,
       zusatz: (e) => [e.platz.art, e.k.datum && datum(`${e.k.datum}T12:00`), e.k.bilder.length && `+${plural(e.k.bilder.length, "Foto", "Fotos")}`, `${e.platz.lat.toFixed(4)}, ${e.platz.lon.toFixed(4)}`].filter(Boolean).join(" · "),
       hinweis: "Orte in der Nähe vorhandener Plätze werden nur übernommen, wenn du es wählst; „derselbe Platz“ füllt dort nur leere Felder.",
@@ -981,7 +981,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         if (fotos.length) this.bilderNeu();
         const text = [z.neu && plural(z.neu, "neuer Platz", "neue Plätze"), z.aktualisiert && `${plural(z.aktualisiert, "vorhandener Platz", "vorhandene Plätze")} ergänzt`,
           fotos.length && plural(fotos.length, "Foto", "Fotos"), fehler && `${plural(fehler, "Bild", "Bilder")} nicht lesbar`,
-          z.ohneBesuch && `${plural(z.ohneBesuch, "Platz", "Plätze")} ohne Besuch übersprungen`].filter(Boolean);
+].filter(Boolean);
         // HA-Bestand: kein Rückgängig (wie beim Backup) – geändert wird über die Warteschlange, löschen geht über den Papierkorb
         await this.importFertig(`Übernommen: ${text.join(", ") || "nichts"}.${HA ? " Geht beim nächsten Abgleich nach Home Assistant." : ""}`, !rueck ? null : async () => {
           for (const id of fotos) await quelle.fotoEntfernen(id, { vermerken: false });
@@ -1000,11 +1000,8 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     const hinweis = `${plural(ohneOrt, "Foto enthält", "Fotos enthalten")} keinen Ort.${ios ? " Auf dem iPhone beim Auswählen oben auf „Optionen“ tippen und „Standort“ einschalten."
       : android ? `${ausDateien ? "" : " Die Foto-Auswahl von Android entfernt den Ort: Unter „Importieren“ die Fotos über „Fotos mit Ort aus ‚Dateien‘“ wählen."} ${ausDateien ? "Vermutlich" : "Fehlt er dort auch,"} speichert die Kamera keinen Ort: in der Kamera-App „Standort-Tags“ oder „Standort speichern“ einschalten. Fotos, die nur in Google Fotos liegen, erst aufs Gerät laden.` : ""}`;
     if (!gruppen.length) return this.importFehler(hinweis);
-    // HA-Bestand: ein neuer Platz braucht einen Besuch → Fotos ohne Aufnahmetag nur zu vorhandenen Plätzen
-    const alle = gruppen.map((g) => ({ g, da: quelle.bei(this.daten.plaetze, g.lat, g.lon) }));
-    const eintraege = alle.filter((e) => !HA || e.da || e.g.tage.length).sort((a, b) => !!b.da - !!a.da), ohneTag = alle.length - eintraege.length, mitBesuch = this.besucheAn();
-    if (!eintraege.length) return this.importFehler("Die Fotos haben kein Aufnahmedatum. In Home Assistant gibt es nur Plätze mit Besuch.");
-    this.importBild("Fotos mit Ort", `${ohneOrt ? `<p>${esc(hinweis)}</p>` : ""}<p class="grau klein">${mitBesuch ? "Je Ort ein Platz, je Tag ein Besuch ohne Übernachtung." : "Je Ort ein Platz."} Fotos an vorhandenen Plätzen kommen dort dazu.${ohneTag ? ` ${plural(ohneTag, "Ort ohne Aufnahmedatum wird", "Orte ohne Aufnahmedatum werden")} übersprungen (in Home Assistant gibt es nur Plätze mit Besuch).` : ""}${HA ? " Geht beim nächsten Abgleich nach Home Assistant." : ""}</p>
+    const eintraege = gruppen.map((g) => ({ g, da: quelle.bei(this.daten.plaetze, g.lat, g.lon) })).sort((a, b) => !!b.da - !!a.da), mitBesuch = this.besucheAn();
+    this.importBild("Fotos mit Ort", `${ohneOrt ? `<p>${esc(hinweis)}</p>` : ""}<p class="grau klein">${mitBesuch ? "Je Ort ein Platz, je Tag ein Besuch ohne Übernachtung." : "Je Ort ein Platz."} Fotos an vorhandenen Plätzen kommen dort dazu.${HA ? " Geht beim nächsten Abgleich nach Home Assistant." : ""}</p>
       <div class="block i-liste">${eintraege.map((e, i) => `<label class="zeile i-zeile"><input type="checkbox" data-i="${i}" checked><span>${e.da ? `zu „${esc(e.da.name)}“` : `Neuer Platz <span class="grau">${e.g.lat.toFixed(4)}, ${e.g.lon.toFixed(4)}</span>`}<small>${plural(e.g.fotos.length, "Foto", "Fotos")}${mitBesuch && e.g.tage.length ? ` · ${e.g.tage.slice(0, 3).map((t) => datum(`${t}T12:00`)).join(", ")}${e.g.tage.length > 3 ? " …" : ""}` : ""}</small></span></label>`).join("")}</div>`,
       `<button class="knopf haupt" style="flex:1" id="i-ok">Übernehmen</button>`);
     const haken = [...$("#import").querySelectorAll("[data-i]")], knopf = $("#i-ok");
@@ -1022,11 +1019,12 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       try {
         for (const { g, da } of wahl) {
           const tag = (t) => ({ ankunft: `${t}T12:00`, abfahrt: `${t}T12:00`, ganztags: true });
-          // HA-Bestand: der erste Tag ist gleich der Besuch beim Anlegen
-          const id = da?.id || (await quelle.anlegen({ lat: g.lat, lon: g.lon, besuch: HA ? tag(g.tage[0]) : null }));
+          // HA-Bestand: der erste Tag ist gleich der Besuch beim Anlegen (ID = Ankunftsminute); ohne Aufnahmetag „nicht besucht“
+          const erster = !da && HA && g.tage.length;
+          const id = da?.id || (await quelle.anlegen({ lat: g.lat, lon: g.lon, besuch: erster ? tag(g.tage[0]) : null }));
           if (!da) neu.push(id);
           // Tage, die schon in einem Besuch liegen, nicht doppelt eintragen
-          for (const t of mitBesuch ? g.tage.slice(!da && HA ? 1 : 0) : []) if (!da?.besuche_liste.some((b) => b.ankunft.slice(0, 10) <= t && (!b.abfahrt || b.abfahrt.slice(0, 10) >= t))) besuche.push([id, await quelle.besuchAnlegen(id, tag(t))]);
+          for (const t of mitBesuch ? g.tage.slice(erster ? 1 : 0) : []) if (!da?.besuche_liste.some((b) => b.ankunft.slice(0, 10) <= t && (!b.abfahrt || b.abfahrt.slice(0, 10) >= t))) besuche.push([id, await quelle.besuchAnlegen(id, tag(t))]);
           for (const f of g.fotos) {
             const z = $("#i-stand");
             if (z) z.textContent = `Foto ${++n} von ${summe} …`;
@@ -1144,7 +1142,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
 
   /**
    * Stufe 2e: die Plätze dieses Geräts (lokaler Bestand) einmalig in den HA-Bestand – wie ein Backup, mit derselben Vorschau und denselben
-   * Fragen (12.8.4/12.8.5). Plätze ohne Besuch bleiben lokal; danach überträgt der Abgleich alles nach HA.
+   * Fragen (12.8.4/12.8.5), auch Plätze ohne Besuch („nicht besucht“); danach überträgt der Abgleich alles nach HA.
    */
   async haLokalUebernehmen() {
     if ($("#menue").open) $("#menue").close();
@@ -1152,13 +1150,13 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     this.importBild("Plätze von diesem Gerät", `<p>Wird gelesen …</p>`, "");
     let l;
     try { l = await speicher.lokalLesen(); } catch (e) { return this.importFehler(e.message); }
-    const aktiv = l.plaetze.filter((p) => !p.geloescht), mitBesuch = aktiv.filter((p) => p.besuche.some((x) => !x.weg));
-    if (!mitBesuch.length) return this.importFehler(aktiv.length ? "Auf diesem Gerät gibt es nur Plätze ohne Besuch – die gibt es in Home Assistant nicht." : "Auf diesem Gerät gibt es keine Plätze.");
-    const ids = new Set(mitBesuch.map((p) => p.id)), fotos = l.fotos.filter((f) => ids.has(f.platz));
+    const aktiv = l.plaetze.filter((p) => !p.geloescht);
+    if (!aktiv.length) return this.importFehler("Auf diesem Gerät gibt es keine Plätze.");
+    const ids = new Set(aktiv.map((p) => p.id)), fotos = l.fotos.filter((f) => ids.has(f.platz));
     const zip = new Map(fotos.flatMap((f) => [[`fotos/${f.id}.jpg`, async () => new Uint8Array((await l.bild(`${f.id}|g`)) || new ArrayBuffer(0))],
       [`vorschau/${f.id}.jpg`, async () => new Uint8Array((await l.bild(`${f.id}|v`)) || new ArrayBuffer(0))]]));
-    return this.backupVorschau({ zip, ordner: "", plaetze: mitBesuch, fotos, fotoVermerke: [], entfernt: [], erstellt: null, sichtbar: mitBesuch.length, verworfen: 0,
-      titel: "Plätze von diesem Gerät", hinweis: aktiv.length > mitBesuch.length ? `${plural(aktiv.length - mitBesuch.length, "Platz ohne Besuch bleibt", "Plätze ohne Besuch bleiben")} auf diesem Gerät (in Home Assistant gibt es keine Plätze ohne Besuch).` : "" });
+    return this.backupVorschau({ zip, ordner: "", plaetze: aktiv, fotos, fotoVermerke: [], entfernt: [], erstellt: null, sichtbar: aktiv.length, verworfen: 0,
+      titel: "Plätze von diesem Gerät", hinweis: "" });
   },
 
   async backupVorschau(b) {
@@ -1195,8 +1193,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         const text = [z.neu && plural(z.neu, "neuer Platz", "neue Plätze"), z.aktualisiert && `${z.aktualisiert} aktualisiert`, z.fotos && plural(z.fotos, "Foto", "Fotos"),
           z.entfernt && `${plural(z.entfernt, "Platz", "Plätze")} entfernt (im Backup gelöscht)`, z.fotosEntfernt && `${plural(z.fotosEntfernt, "Foto", "Fotos")} entfernt (im Backup gelöscht)`,
           z.behalten && `${plural(z.behalten, "Platz", "Plätze")} behalten (hier nach dem Löschen geändert)`, nichtZurueck && `${plural(nichtZurueck, "gelöschter Platz", "gelöschte Plätze")} nicht zurückgeholt`,
-          z.fotosUebersprungen && `${plural(z.fotosUebersprungen, "gelöschtes Foto", "gelöschte Fotos")} nicht zurückgeholt`,
-          z.ohneBesuch && `${plural(z.ohneBesuch, "Platz", "Plätze")} ohne Besuch nicht übernommen`].filter(Boolean);
+          z.fotosUebersprungen && `${plural(z.fotosUebersprungen, "gelöschtes Foto", "gelöschte Fotos")} nicht zurückgeholt`].filter(Boolean);
         this.bilderNeu();
         await this.importFertig(`Übernommen: ${text.join(", ") || "nichts geändert"}.${HA ? " Geht beim nächsten Abgleich nach Home Assistant." : ""}`,
           rueck ? async () => { await speicher.zuruecknehmen(rueck); this.bilderNeu(); } : null, ergebnisse.map((x) => x.platz.id));
@@ -1264,7 +1261,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         a.ausstattung.every((k) => p[k]) &&
         a.aktivitaeten.every((k) => (p.aktivitaeten || []).includes(k)) &&
         (a.maxPreis < 0 || (p.preis !== null && p.preis !== undefined && p.preis <= a.maxPreis)) &&
-        (p.bewertung || 0) >= a.minSterne && (!a.unbeschrieben || !p.gepflegt) && (!a.vorgemerkt || p.vorgemerkt) &&
+        (p.bewertung || 0) >= a.minSterne && (!a.unbeschrieben || !p.gepflegt) && (!a.vorgemerkt || p.vorgemerkt) && (!a.unbesucht || !this.besucheAn() || !p.besuche) &&
         (!a.ohneNotiz || !(p.notiz || "").trim()) && (!a.maxKm || p._km === null || p._km <= a.maxKm))
       .sort((x, y) => ohne(x) - ohne(y) || dreh * vergleich(x, y));
   },
@@ -1325,13 +1322,13 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     const teile = [
       ["entfernung", p._km !== null && !jetzt ? kmText(p._km) : ""],
       [s === "besuche" ? "besuche" : "naechte", !besuche ? "" : s === "besuche" ? plural(p.besuche, "Besuch", "Besuche") : p.naechte ? plural(p.naechte, "Nacht", "Nächte") : p.geparkt ? `${p.geparkt}× geparkt` : ""],
-      ["zuletzt", !besuche ? "" : p.letzter_besuch ? vorZeit(p.letzter_besuch) : p.vorgemerkt ? "" : "noch kein Besuch"],
+      ["zuletzt", besuche && p.letzter_besuch ? vorZeit(p.letzter_besuch) : ""],
       ["vorgemerkt", p.vorgemerkt ? "will ich hin" : ""],
     ].filter(([, t]) => t).sort((a, b) => (b[0] === s) - (a[0] === s)).map(([k, t]) => (k === s && s !== "zuletzt" ? `<b>${t}</b>` : t));
     return `<a class="platz ${jetzt ? "jetzt" : ""}" href="${platzLink(p.id)}" data-id="${esc(p.id)}" style="${artFarbe(p.art)}">
       <div class="bild">${p.titelbild ? `<img data-medium="${esc(p.titelbild)}" alt="" loading="lazy">` : icon(artName(p.art))}</div>
       <div class="text">
-        <div class="name"><span>${esc(p.name)}</span>${this.daten?.offen?.[p.id] ? `<span class="etikett offen-ha">nicht in HA</span>` : p.gepflegt ? "" : `<span class="etikett">Unbeschrieben</span>`}</div>
+        <div class="name"><span>${esc(p.name)}</span>${besuche && !p.besuche ? `<span class="etikett unbesucht">nicht besucht</span>` : ""}${this.daten?.offen?.[p.id] ? `<span class="etikett offen-ha">nicht in HA</span>` : p.gepflegt ? "" : `<span class="etikett">Unbeschrieben</span>`}</div>
         <div class="zeile1">${p.art && p.titelbild ? `<span class="art" role="img" title="${esc(p.art)}" aria-label="${esc(p.art)}">${icon(artName(p.art))}</span>` : ""}${sterneHtml(p.bewertung || 0)}${preis ? `<span class="${p.preis === 0 ? "frei" : ""}">${preis}</span>` : ""}</div>
         <div class="zeile2">${[jetzt ? (ha.verbunden && this.camper ? "Der Camper steht hier" : "Du bist gerade hier") : teile.join(" · "), p.land && p.land !== this.heimLand() ? esc(p.land) : ""].filter(Boolean).join(" · ")}</div>
       </div>
@@ -1412,7 +1409,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     const naechte = p.naechte + p.geparkt, besuche = this.besucheAn(); // Nächte wie in der Kurzfassung „Besuche“: Übernachtungen und geparkt zusammen
     return `
       <div class="d-kopf" style="${artFarbe(p.art)}"><div class="d-titel"><h1>${esc(p.name)}</h1>
-        <div class="d-meta">${p.art ? `<span class="art">${icon(artName(p.art))}${esc(p.art)}</span>` : ""}${p.bewertung ? sterneHtml(p.bewertung) : ""}${hier ? `<span class="etikett hier">Du bist hier</span>` : ""}${p.vorgemerkt ? `<span class="etikett merk">${icon("bookmark")}Will ich hin</span>` : ""}
+        <div class="d-meta">${p.art ? `<span class="art">${icon(artName(p.art))}${esc(p.art)}</span>` : ""}${p.bewertung ? sterneHtml(p.bewertung) : ""}${hier ? `<span class="etikett hier">Du bist hier</span>` : ""}${besuche && !p.besuche ? `<span class="etikett unbesucht">Nicht besucht</span>` : ""}${p.vorgemerkt ? `<span class="etikett merk">${icon("bookmark")}Will ich hin</span>` : ""}
           ${[p.land && p.land !== this.heimLand() ? esc(landName(p.land)) : "", entf].filter(Boolean).map((t) => `<span>${t}</span>`).join("")}</div></div>
         <a class="rund" href="#/" title="Schließen" aria-label="Details schließen">${icon("close")}</a></div>
       <div class="aktionen">
@@ -1648,7 +1645,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         <button type="button" class="rund" data-abbrechen title="Abbrechen" aria-label="Abbrechen">${icon("close")}</button></div>
       <div class="d-rollen"><form class="formular" onsubmit="return false">
         <div class="feld"><label><span class="ueber">Name</span><input type="text" name="name" value="${p.name === "Ohne Namen" ? "" : esc(p.name)}" maxlength="100" placeholder="z. B. Waldparkplatz am See"></label></div>
-        ${HA ? "" : `<label class="zeile merkzeile"><span>${icon("bookmark")}Will ich hin<small>Für später gemerkt, noch nicht dort gewesen</small></span><input type="checkbox" class="schalter" name="vorgemerkt" ${ja(p.vorgemerkt)}></label>`}
+        <label class="zeile merkzeile"><span>${icon("bookmark")}Will ich hin<small>Für später gemerkt, noch nicht dort gewesen</small></span><input type="checkbox" class="schalter" name="vorgemerkt" ${ja(p.vorgemerkt)}></label>
         <div class="feld"><span class="ueber">Fotos</span><div id="formfotos" class="formfotos">${this.formularFotosHtml(p)}</div><div id="fortschritt"></div></div>
         <div class="feld"><span class="ueber">Art</span><div class="artwahl">${ARTEN.map(([t, s]) => `<label class="wahl" style="${artFarbe(t)}"><input type="radio" name="art" value="${esc(t)}" ${ja(p.art === t)}>${icon(s)}${t}</label>`).join("")}</div></div>
         <div class="feld"><span class="ueber">Bewertung</span><div class="bewertung" data-wert="${p.bewertung || 0}">
@@ -1737,7 +1734,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         aktivitaeten: AKTIVITAETEN.map(([k]) => k).filter((k) => (aus.includes(k) ? (p.aktivitaeten || []).includes(k) : d.get(`akt_${k}`) === "on")),
       };
       AUSSTATTUNG.forEach(([k]) => (daten[k] = d.get(k) === "on"));
-      if (!HA) daten.vorgemerkt = d.get("vorgemerkt") === "on"; // „Will ich hin“ gibt es in Home Assistant nicht
+      daten.vorgemerkt = d.get("vorgemerkt") === "on";
       const p4n = d.get("park4night").trim();
       daten.park4night = park4nightNormal(p4n);
       if (p4n && !daten.park4night) return this.meldung("park4night: bitte die Platznummer oder einen Link von park4night.com eintragen.", true);
@@ -1789,29 +1786,6 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     this.fensterOeffnen("#neu");
   },
 
-  /** Wann warst du dort? (neuer Platz im HA-Bestand ohne „Ich bin gerade hier“) → { ankunft, abfahrt, ganztags } oder null */
-  zeitraumFragen() {
-    const d = $("#frage"), heute = tagVon(new Date());
-    d.innerHTML = `<div class="f-kopf"><h2 tabindex="-1" autofocus>Wann warst du dort?</h2></div><div class="f-rollen">
-      <p class="grau">Plätze in Home Assistant haben immer mindestens einen Besuch.</p>
-      <form class="formular schlicht" onsubmit="return false"><label class="feld"><span class="ueber">Ankunft</span><input type="date" id="z-an" max="${heute}" value="${heute}"></label>
-      <label class="feld"><span class="ueber">Abfahrt</span><input type="date" id="z-ab" value="${heute}"></label><p class="fehlertext" hidden></p></form></div>
-      <div class="f-fuss"><button class="knopf" value="nein">Abbrechen</button><button class="knopf haupt" style="flex:1" value="ja">Weiter</button></div>`;
-    d.returnValue = "nein";
-    return new Promise((ok) => {
-      d.onclick = (e) => {
-        const b = e.target.closest("button");
-        if (b?.value === "nein" || e.target === d) { d.close(); return ok(null); }
-        if (b?.value !== "ja") return;
-        const an = $("#z-an").value, ab = $("#z-ab").value || an, f = d.querySelector(".fehlertext");
-        if (!an || ab < an) { f.hidden = false; f.textContent = "Die Abfahrt liegt vor der Ankunft."; return; }
-        d.close();
-        ok({ ankunft: `${an}T12:00`, abfahrt: `${ab}T12:00`, ganztags: true });
-      };
-      d.showModal();
-    });
-  },
-
   /**
    * Karte unter einem festen Fadenkreuz verschieben und die Stelle übernehmen. Ohne Angaben: neuen Platz anlegen.
    * start: { lat, lon } zuerst unter das Kreuz holen; fertig(lat, lon): statt anlegen; danach: Höhe des Blatts am Handy hinterher.
@@ -1832,8 +1806,6 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
   /** Liegt dort schon ein Platz? Dann nachfragen; sonst anlegen und das Formular öffnen. */
   async anlegen(lat, lon, besuch = null) {
     const da = quelle.bei(this.daten.plaetze, lat, lon);
-    // HA-Bestand: ein Platz braucht einen Besuch (Karte, Koordinaten) – außer es gibt dort schon einen Platz
-    if (HA && !besuch && !da && !(besuch = await this.zeitraumFragen())) return;
     if (da) {
       const offen = besuch && da.besuche_liste.some((b) => !b.abfahrt || b.abfahrt.slice(0, 10) >= besuch.ankunft.slice(0, 10));
       const ja = await this.frage({ titel: "Hier gibt es schon einen Platz", text: besuch && !offen ? `„${da.name}“ liegt ganz in der Nähe. Dort einen Besuch ab jetzt eintragen?` : `„${da.name}“ liegt ganz in der Nähe (${kmText(km(lat, lon, da.lat, da.lon))}). Diesen Platz öffnen?`, knopf: besuch && !offen ? "Besuch eintragen" : "Öffnen" });
@@ -1955,6 +1927,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     if (!Karte.moeglich()) { this.hinweis("Die Karte braucht WebGL, das dieser Browser nicht anbietet. Liste und Details funktionieren trotzdem.", true); return; }
     this.karte = new Karte({
       wurzel: $("#karte"), symbol: artName, bildUrl: (pfad) => quelle.bild(pfad),
+      unbesucht: (p) => this.besucheAn() && !p.besuche,
       rand: () => (this.blatt.breit ? { top: 0, bottom: 0, right: 70, left: $("#blatt").getBoundingClientRect().right } : { top: this.oben(), bottom: this.blatt.verdeckt, left: 0, right: 0 }),
       aufPlatz: (id) => {
         this.ebenenZeigen(false);

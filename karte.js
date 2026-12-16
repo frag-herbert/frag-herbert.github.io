@@ -2,8 +2,8 @@
  * Karte von Frag Herbert (MapLibre GL, lokal unter maplibre/). Vektorkacheln und Marker zeichnet die Grafikeinheit,
  * dadurch stufenloser Zoom. Marker sind Bilder im Stil (Titelbild im Kreis, Ring in der Farbe der Art), keine HTML-Elemente.
  */
-import { PFADE } from "./icons.js?v=30";
-import { kartenstil, bildFarben, ART_FARBEN, EBENEN, LUFTBILD, LAENDER } from "./kartenstil.js?v=30";
+import { PFADE } from "./icons.js?v=31";
+import { kartenstil, bildFarben, ART_FARBEN, EBENEN, LUFTBILD, LAENDER } from "./kartenstil.js?v=31";
 
 const MAX_ZOOM = 18.5;
 const LEER = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4AWJiYGBgAAAAAP//XRcpzQAAAAZJREFUAwAADwADJDd96QAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0)).buffer;
@@ -100,7 +100,7 @@ export class Karte {
       const alt = this.plaetze.get(p.id);
       this.plaetze.set(p.id, p);
       // Titelbild, Art, „beschrieben“ oder „vorgemerkt“ geändert → Markerbild neu zeichnen
-      if (alt && (alt.titelbild !== p.titelbild || alt.art !== p.art || alt.gepflegt !== p.gepflegt || alt.vorgemerkt !== p.vorgemerkt) && this.k?.hasImage(`platz|${p.id}`)) this.bildErzeugen(`platz|${p.id}`);
+      if (alt && (alt.titelbild !== p.titelbild || alt.art !== p.art || alt.gepflegt !== p.gepflegt || alt.vorgemerkt !== p.vorgemerkt || !alt.besuche !== !p.besuche) && this.k?.hasImage(`platz|${p.id}`)) this.bildErzeugen(`platz|${p.id}`);
     }
     const daten = sammlung(liste.map((p) => this.feature(p)));
     const sig = JSON.stringify(daten);
@@ -200,6 +200,9 @@ export class Karte {
     }
   }
 
+  /** Markerbilder neu zeichnen, z. B. nach dem Ein- oder Ausblenden der Besuche („nicht besucht“). */
+  markerNeu() { for (const id of this.k?.listImages() || []) if (id.startsWith("platz|")) this.bildErzeugen(id); }
+
   /** Nach dem Einspielen eines Backups: alle Markerbilder neu zeichnen. */
   fotosVergessen() {
     this.fotos.clear();
@@ -218,7 +221,7 @@ export class Karte {
   }
 
   /** Marker: Kreis mit Titelbild (sonst Symbol auf der Farbe der Art), Ring in der Farbe der Art, Spitze, gelber Punkt = unbeschrieben,
-   *  Lesezeichen oben links = vorgemerkt (noch kein Besuch). */
+   *  Lesezeichen oben links = vorgemerkt („Will ich hin“), gestrichelter Ring = noch nicht besucht. */
   markerBild(id, p, foto) {
     const dpr = 3, G = 44, R = 18, X = 24, Y = 22, B = 48, H = 54;
     const c = document.createElement("canvas");
@@ -246,6 +249,12 @@ export class Karte {
       g.translate(X - 12, Y - 12);
       g.fillStyle = this.zustand.dunkel ? "#0e1513" : "#ffffff";
       g.fill(new Path2D(PFADE[this.o.symbol(p.art)]));
+      g.restore();
+    }
+    if (this.o.unbesucht?.(p)) {
+      g.save();
+      g.setLineDash([3.2, 2.4]); g.lineWidth = 2.2; g.strokeStyle = f.rand;
+      kreis(R + 1.1); g.stroke();
       g.restore();
     }
     if (!p.gepflegt) {

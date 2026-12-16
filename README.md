@@ -51,7 +51,10 @@ Tester haben echte Daten in ihrem Browser. Jede neue Version muss Datenbank und 
   in der Datenbank und im Backup und sind nach dem Einschalten wieder da. Ohne Besuche gibt es die Sortierungen „Zuletzt besucht“,
   „Übernachtungen“ und „Besuche“ nicht (wirksam ist dann „Zuletzt angelegt“), keine Besuche bei Import und „Ich bin gerade hier“.
 - **„Will ich hin“** (Feld `vorgemerkt`, seit 0.20.0) setzt man von Hand im Formular. Vorher galt jeder Platz ohne Besuch als vorgemerkt;
-  das Feld fehlt in älteren Daten und Backups und heißt dann „nicht vorgemerkt“. Im HA-Bestand gibt es das Feld nicht.
+  das Feld fehlt in älteren Daten und Backups und heißt dann „nicht vorgemerkt“. Seit 0.23.0 auch im HA-Bestand (Feld `vorgemerkt`);
+  ein neuer Besuch setzt es zurück (in der App und bei der Erkennung in HA).
+- **Nicht besucht** (seit 0.23.0): Plätze ohne Besuch tragen in Liste und Details das Etikett „nicht besucht“, auf der Karte einen
+  gestrichelten Ring; Filter „nicht besucht“ unter Filter → Stand. Nur bei eingeschalteten Besuchen (im HA-Bestand immer).
 
 - **Aktivitäten ausblenden** (Einstellungen → Aktivitäten, localStorage `herbert-aktivitaeten-aus`, Liste der ausgeblendeten
   Schlüssel): betrifft nur Formular, Details, Filter und Suche. Die Daten behalten alle bekannten Aktivitäten; beim Speichern
@@ -72,6 +75,9 @@ Wer eine eigene Home Assistant mit der Integration `frag_herbert` hat, kann sich
   Die Adresse der App muss in HA unter `cors_allowed_origins` stehen.
 - Die Plätze aus HA liegen in einer **eigenen Datenbank** (`frag-herbert-ha`); umschalten unter Einstellungen → Plätze (lädt neu).
 - `…/stand?seit=N&kennung=K` holt nur Änderungen (Stand-Nummer und Kennung in meta `ha-stand`, Stand je Platz in `ha-basis`).
+- **Plätze ohne Besuch** (seit 0.23.0): auch im HA-Bestand – anlegen ohne Besuch, letzten Besuch löschen, Import ohne Datum, „Plätze von
+  diesem Gerät übernehmen“ samt vorgemerkten. HA führt sie im selben Protokoll; die übrigen Teile von HA (Todo-Listen, Dashboard-Karte,
+  Kurzbefehle, Pi-Webapp) sehen sie nicht. Kommt der Camper in ihrem Umkreis an, trägt die Erkennung dort den ersten Besuch ein.
 - **Schreiben (Stufe 2a–2e):** Beschreibung, Nächte, Besuche, Fotos, neue Plätze und Löschen sind im HA-Bestand änderbar; jede Änderung kommt in die Warteschlange
   (meta `ha-warteschlange`: je Platz Basis-Stand, geänderte Felder und Nächte). `ha.abgleichen()`: holen, Plätze mit offenen Änderungen
   gegen den neuen Stand aus HA zusammenführen (`haZusammenfuehren`: lokal geänderte Felder bleiben, außer HA hat sie danach geändert),

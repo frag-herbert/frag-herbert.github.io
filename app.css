@@ -137,6 +137,7 @@ body.mit-detail #uebersicht { display: none; }
 .name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .etikett { flex: none; border-radius: 7px; padding: 1px 7px; font: 600 12px/1.5 var(--rund); background: var(--offen-zart); color: var(--auf-offen); }
 .etikett.hier { background: var(--hier-zart); color: var(--auf-hier); }
+.etikett.unbesucht { background: transparent; color: var(--grau); box-shadow: inset 0 0 0 1px var(--grau); font-weight: 500; }
 .etikett.merk { display: inline-flex; align-items: center; gap: 3px; background: var(--zart); color: var(--auf-zart); }
 .etikett.merk .i { width: 13px; height: 13px; }
 /* Formular: „Will ich hin“ als Schalterzeile */
