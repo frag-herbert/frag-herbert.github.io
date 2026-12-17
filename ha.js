@@ -9,9 +9,11 @@
  *              (haZusammenfuehren), schicken; abgelehnt, weil HA den Platz inzwischen geändert hat → noch eine Runde
  *   Camper:    GET <HA>/api/frag_herbert/camper → { lat, lon, zeit } (Filter/Sortierung „Entfernung vom Camper“)
  *   Steckbrief: GET <HA>/api/frag_herbert/steckbrief → { plaetze: { ID: { naechte, tmin, …, solar } } } (Anzeige „Gemessen“, offline in meta)
+ *   Fahrtenbuch: GET <HA>/api/frag_herbert/fahrtenbuch → { fahrten: [{ start, ende, laufend, von, nach, km, min, wh, start_pos, ziel_pos,
+ *              gemessen_km, punkte: [[t, lat, lon, kmh]] }] } (neueste zuerst; offline in meta „ha-fahrtenbuch“)
  */
-import { speicher, BESTAND } from "./speicher.js?v=33";
-import { platzPruefen, fotoPruefen, haZusammenfuehren, neueId } from "./plaetze.js?v=33";
+import { speicher, BESTAND } from "./speicher.js?v=34";
+import { platzPruefen, fotoPruefen, haZusammenfuehren, neueId } from "./plaetze.js?v=34";
 
 const SEITE = new URL("./", location.href).href.split(/[?#]/)[0];
 const K = { ha: "herbert-ha", zustand: "herbert-ha-zustand", bestand: "herbert-bestand", loeschen: "herbert-ha-loeschen" };
@@ -162,6 +164,24 @@ export const ha = {
     const plaetze = d?.plaetze && typeof d.plaetze === "object" ? d.plaetze : {};
     await speicher.metaSetzen("ha-steckbrief", { zeit: new Date().toISOString(), plaetze });
     return plaetze;
+  },
+
+  /** Fahrtenbuch holen und für offline ablegen → { zeit, fahrten }. Ältere Integration ohne Endpunkt: Fehler mit Hinweis. */
+  async fahrtenbuchHolen() {
+    let d;
+    try { d = await (await this.holen("/api/frag_herbert/fahrtenbuch")).json(); }
+    catch (e) { throw /fehlt die Integration/.test(e.message) ? new Error("Dein Home Assistant kennt das Fahrtenbuch noch nicht – die Integration „Frag Herbert“ ist zu alt.") : e; }
+    const pos = (p) => (Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) ? [p[0], p[1]] : null);
+    const fahrten = (Array.isArray(d?.fahrten) ? d.fahrten : []).filter((f) => f && typeof f.start === "string").map((f) => ({
+      start: f.start, ende: typeof f.ende === "string" ? f.ende : null, laufend: !!f.laufend, von: String(f.von || ""), nach: String(f.nach || ""),
+      km: Number.isFinite(f.km) ? f.km : null, min: Number.isFinite(f.min) ? f.min : null, wh: Number.isFinite(f.wh) ? f.wh : null,
+      start_pos: pos(f.start_pos), ziel_pos: pos(f.ziel_pos), gemessen_km: Number.isFinite(f.gemessen_km) ? f.gemessen_km : null,
+      punkte: (Array.isArray(f.punkte) ? f.punkte : []).filter((p) => Array.isArray(p) && Number.isFinite(p[1]) && Number.isFinite(p[2]))
+        .map((p) => [String(p[0]), p[1], p[2], Number.isFinite(p[3]) ? p[3] : null]),
+    }));
+    const fb = { zeit: new Date().toISOString(), fahrten };
+    await speicher.metaSetzen("ha-fahrtenbuch", fb);
+    return fb;
   },
 
   /** Bild "<Foto-ID>|g" oder "|v" aus HA holen und für offline ablegen (merken=false: nicht, z. B. beim Export) → Blob oder null. */

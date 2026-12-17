@@ -40,17 +40,17 @@ const HELL = {
   wasser: "#a6d3e0", wasserText: "#2f7086", gebaeude: "#dedbd1", gebaeudeRand: "#cfcbc0",
   weg: "#b39a75", klein: "#ffffff", kleinRand: "#dcd9cf", mittel: "#ffffff", mittelRand: "#d2cec2", haupt: "#fdebbd", hauptRand: "#e3c98a", auto: "#f6c583", autoRand: "#dc9f57",
   bahn: "#c2c4bd", grenze: "#97a39b", text: "#2b3832", text2: "#5d6b64", halo: "rgba(255,255,255,0.88)", berg: "#7a5c3a", poi: "#54726a", poiHalo: "rgba(255,255,255,0.9)",
-  schatten: "#5f6b62", licht: "#ffffff", relief: 0.19, platzText: "#16211d", platzHalo: "#ffffff", cluster: "#0e6b5c", clusterText: "#ffffff", rand: "#ffffff", hier: "#1f6feb",
+  schatten: "#5f6b62", licht: "#ffffff", relief: 0.19, platzText: "#16211d", platzHalo: "#ffffff", cluster: "#0e6b5c", clusterText: "#ffffff", rand: "#ffffff", hier: "#1f6feb", route: "#7b3fd1",
 };
 const DUNKEL = {
   land: "#1d2825", wald: "#20362a", wiese: "#212f28", acker: "#1f2b26", fels: "#272f2c", sand: "#2a2a20", eis: "#22302f", ort: "#262f2c", park: "#20382b", gewerbe: "#272f2d",
   wasser: "#134155", wasserText: "#7fc0d6", gebaeude: "#2f3a36", gebaeudeRand: "#394640",
   weg: "#6b5d48", klein: "#38453f", kleinRand: "#1c2622", mittel: "#43514a", mittelRand: "#1c2622", haupt: "#5d5840", hauptRand: "#1f241c", auto: "#8a6f42", autoRand: "#2a2619",
   bahn: "#3a4540", grenze: "#5d6b64", text: "#d5dfd9", text2: "#96a69e", halo: "rgba(14,21,19,0.88)", berg: "#c9a880", poi: "#8fb3a8", poiHalo: "rgba(14,21,19,0.9)",
-  schatten: "#000000", licht: "#5c7268", relief: 0.28, platzText: "#eef4f1", platzHalo: "#0e1513", cluster: "#4fc3a8", clusterText: "#06241d", rand: "#16201d", hier: "#5b9dff",
+  schatten: "#000000", licht: "#5c7268", relief: 0.28, platzText: "#eef4f1", platzHalo: "#0e1513", cluster: "#4fc3a8", clusterText: "#06241d", rand: "#16201d", hier: "#5b9dff", route: "#b48cff",
 };
 // Über dem Satellitenbild: helle Schrift mit dunklem Rand, in beiden Darstellungen gleich
-const AUF_BILD = { text: "#ffffff", text2: "#e6ece9", halo: "rgba(0,0,0,0.75)", wasserText: "#d6eef7", grenze: "rgba(255,255,255,0.5)", berg: "#ffe9cf", platzText: "#ffffff", platzHalo: "rgba(0,0,0,0.85)" };
+const AUF_BILD = { text: "#ffffff", text2: "#e6ece9", halo: "rgba(0,0,0,0.75)", wasserText: "#d6eef7", grenze: "rgba(255,255,255,0.5)", berg: "#ffe9cf", route: "#ffd23f", platzText: "#ffffff", platzHalo: "rgba(0,0,0,0.85)" };
 
 const FETT = ["Noto Sans Bold"], NORMAL = ["Noto Sans Regular"], KURSIV = ["Noto Sans Italic"];
 const NAME = ["coalesce", ["get", "name:de"], ["get", "name"]];
@@ -148,13 +148,23 @@ function beschriftung(f, { bild = false } = {}) {
   ];
 }
 
-/** Eigene Ebenen: Stellplätze (gebündelt), ausgewählter Platz, Platz unter der Maus, Camper. */
+/** Eigene Ebenen: Fahrtenbuch (alle Routen blass, gewählte kräftig mit Messpunkten), Stellplätze (gebündelt), ausgewählter Platz,
+ *  Platz unter der Maus, Camper. */
 function eigene(f) {
   const bild = ["concat", "platz|", ["get", "id"]];
   const name = { "text-font": FETT, "text-size": 12, "text-anchor": "top", "text-offset": [0, 0.35], "text-max-width": 9 };
   const schrift = { "text-color": f.platzText, "text-halo-color": f.platzHalo, "text-halo-width": 1.8 };
   const einzeln = ["!", ["has", "point_count"]];
+  const linie = ["==", ["geometry-type"], "LineString"];
   return [
+    { id: "route-alle", type: "line", source: "routen", layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": f.route, "line-opacity": 0.5, "line-width": linear(4, 2, 12, 4) } },
+    { id: "route-rand", type: "line", source: "route", filter: linie, layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": f.rand, "line-width": linear(4, 6.5, 12, 10) } },
+    { id: "route-gewaehlt", type: "line", source: "route", filter: linie, layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": f.route, "line-width": linear(4, 4, 12, 6.5) } },
+    { id: "route-punkte", type: "circle", source: "route", filter: ["==", ["geometry-type"], "Point"], minzoom: 7,
+      paint: { "circle-radius": 3.2, "circle-color": f.rand, "circle-stroke-color": f.route, "circle-stroke-width": 2 } },
     { id: "camper-hof", type: "circle", source: "camper", paint: { "circle-radius": 22, "circle-color": f.hier, "circle-opacity": 0.18 } },
     { id: "camper", type: "circle", source: "camper", paint: { "circle-radius": 8, "circle-color": f.hier, "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } },
     { id: "gruppe-hof", type: "circle", source: "plaetze", filter: ["has", "point_count"],
@@ -173,7 +183,7 @@ function eigene(f) {
   ];
 }
 
-export function kartenstil({ dunkel = false, ebene = "standard", plaetze = leer, auswahl = leer, hover = leer, camper = leer } = {}) {
+export function kartenstil({ dunkel = false, ebene = "standard", plaetze = leer, auswahl = leer, hover = leer, camper = leer, routen = leer, route = leer } = {}) {
   const e = EBENEN[ebene] ? ebene : "standard";
   const f = { ...(dunkel ? DUNKEL : HELL), ...(e === "satellit" ? AUF_BILD : {}) };
   const d = EBENEN[e];
@@ -189,6 +199,8 @@ export function kartenstil({ dunkel = false, ebene = "standard", plaetze = leer,
     ...Object.fromEntries((d.laender || []).map((l) => [`bild-${l.id}`, { type: "raster", tiles: [LUFTBILD + l.kacheln], tileSize: 256, bounds: l.gebiet, minzoom: 8,
       maxzoom: l.max, attribution: l.quelle }])),
     camper: { type: "geojson", data: camper },
+    routen: { type: "geojson", data: routen },
+    route: { type: "geojson", data: route },
     plaetze: { type: "geojson", data: plaetze, cluster: true, clusterRadius: 30, clusterMaxZoom: 10 }, // Plätze bleiben beim Herauszoomen länger einzeln
     hover: { type: "geojson", data: hover },
     auswahl: { type: "geojson", data: auswahl },

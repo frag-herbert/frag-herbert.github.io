@@ -2,8 +2,8 @@
  * Karte von Frag Herbert (MapLibre GL, lokal unter maplibre/). Vektorkacheln und Marker zeichnet die Grafikeinheit,
  * dadurch stufenloser Zoom. Marker sind Bilder im Stil (Titelbild im Kreis, Ring in der Farbe der Art), keine HTML-Elemente.
  */
-import { PFADE } from "./icons.js?v=33";
-import { kartenstil, bildFarben, ART_FARBEN, EBENEN, LUFTBILD, LAENDER } from "./kartenstil.js?v=33";
+import { PFADE } from "./icons.js?v=34";
+import { kartenstil, bildFarben, ART_FARBEN, EBENEN, LUFTBILD, LAENDER } from "./kartenstil.js?v=34";
 
 const MAX_ZOOM = 18.5;
 const LEER = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4AWJiYGBgAAAAAP//XRcpzQAAAAZJREFUAwAADwADJDd96QAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0)).buffer;
@@ -31,13 +31,14 @@ const punkt = (lon, lat, properties = {}) => ({ type: "Feature", geometry: { typ
 
 export class Karte {
   /**
-   * @param optionen { wurzel, symbol(art) → Name aus icons.js, bildUrl(schlüssel) → Promise<Adresse>, aufPlatz(id), aufLeer(), aufHover(id|null), rand() → { top, left, right, bottom } verdeckte Ränder }
+   * @param optionen { wurzel, symbol(art) → Name aus icons.js, bildUrl(schlüssel) → Promise<Adresse>, aufPlatz(id), aufLeer(), aufHover(id|null),
+   *                   aufFahrt(id) Route im Fahrtenbuch angetippt, rand() → { top, left, right, bottom } verdeckte Ränder }
    */
   constructor(optionen) {
     this.o = optionen;
     this.plaetze = new Map();
     this.fotos = new Map(); // Pfad → HTMLImageElement | Promise
-    this.zustand = { dunkel: false, ebene: "standard", plaetze: sammlung([]), auswahl: sammlung([]), hover: sammlung([]), camper: sammlung([]) };
+    this.zustand = { dunkel: false, ebene: "standard", plaetze: sammlung([]), auswahl: sammlung([]), hover: sammlung([]), camper: sammlung([]), routen: sammlung([]), route: sammlung([]) };
   }
 
   static moeglich() {
@@ -66,6 +67,8 @@ export class Karte {
       const platz = treffer(e.point, ["platz-gewaehlt", "platz-hover", "platz"]);
       if (platz) return this.o.aufPlatz(platz.properties.id);
       const gruppe = treffer(e.point, ["gruppe"]);
+      const route = !gruppe && treffer(e.point, ["route-gewaehlt", "route-alle"], 10);
+      if (route && this.o.aufFahrt) return this.o.aufFahrt(route.properties.id);
       if (!gruppe) return this.o.aufLeer();
       const z = await k.getSource("plaetze").getClusterExpansionZoom(gruppe.properties.cluster_id);
       k.easeTo({ center: gruppe.geometry.coordinates, zoom: Math.min(z + 0.4, MAX_ZOOM), offset: this.versatz(), duration: 450 });
@@ -106,6 +109,18 @@ export class Karte {
     const sig = JSON.stringify(daten);
     if (sig !== this.sig) { this.sig = sig; this.quelleSetzen("plaetze", daten); }
     this.quelleSetzen("camper", sammlung(hier ? [punkt(hier[1], hier[0])] : []));
+  }
+
+  /** Fahrtenbuch: fahrten [{ id, punkte: [[lat, lon], …] }] als blasse Linien, die gewählte (id) kräftig mit ihren Messpunkten; [] = aus. */
+  routenSetzen(fahrten, gewaehlt) {
+    const linie = (f) => ({ type: "Feature", geometry: { type: "LineString", coordinates: f.punkte.map(([lat, lon]) => [lon, lat]) }, properties: { id: f.id } });
+    const mit = fahrten.filter((f) => f.punkte.length > 1), g = mit.find((f) => f.id === gewaehlt);
+    const sig = JSON.stringify([mit.map((f) => [f.id, f.punkte.length]), gewaehlt]);
+    if (sig === this.routenSig) return;
+    this.routenSig = sig;
+    this.quelleSetzen("routen", sammlung(mit.filter((f) => f !== g).map(linie)));
+    // Messpunkte ohne Start und Ziel (dort stehen die Plätze)
+    this.quelleSetzen("route", sammlung(g ? [linie(g), ...g.punkte.slice(1, -1).map(([lat, lon]) => punkt(lon, lat, { id: g.id }))] : []));
   }
 
   waehlen(id) {

@@ -80,6 +80,8 @@ class H(http.server.SimpleHTTPRequestHandler):
             self.antwort(200, json.dumps({"id": q.get("id"), "neu": True}).encode())
         elif u.path == "/api/frag_herbert/steckbrief":
             self.antwort(200, json.dumps({"plaetze": a.get("steckbrief") or {}}).encode() if angemeldet else b"")
+        elif u.path == "/api/frag_herbert/fahrtenbuch":
+            self.antwort(200, json.dumps(a.get("fahrtenbuch") or {"fahrten": []}).encode() if angemeldet else b"")
         elif u.path == "/api/frag_herbert/camper":
             self.antwort(200, json.dumps(a.get("camper") or {"lat": None, "lon": None}).encode() if angemeldet else b"")
         elif u.path.startswith("/api/frag_herbert/foto/"):

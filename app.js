@@ -4,21 +4,21 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=33";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=33";
-import { speicher, BESTAND } from "./speicher.js?v=33";
-import { ha } from "./ha.js?v=33";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=33";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=33";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=33";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=33";
-import { Karte } from "./karte.js?v=33";
-import { EBENEN } from "./kartenstil.js?v=33";
-import { Blatt } from "./blatt.js?v=33";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=33";
-import { landName, landSuchen } from "./laender.js?v=33";
+import { icon } from "./icons.js?v=34";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=34";
+import { speicher, BESTAND } from "./speicher.js?v=34";
+import { ha } from "./ha.js?v=34";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=34";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=34";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=34";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=34";
+import { Karte } from "./karte.js?v=34";
+import { EBENEN } from "./kartenstil.js?v=34";
+import { Blatt } from "./blatt.js?v=34";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=34";
+import { landName, landSuchen } from "./laender.js?v=34";
 
-const VERSION = "0.23.2";
+const VERSION = "0.24.0";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, Änderungen gehen zurück nach HA (KONZEPT-WEBAPP.md 12.2.1)
 const HA_TAKT_S = 60; // Abgleich mit HA, solange die App sichtbar ist (nur Änderungen: auf dem Pi ca. 13 ms, ca. 11 KB)
@@ -73,6 +73,9 @@ const preisText = (p) => (p === null || p === undefined ? "" : p === 0 ? "kosten
 const kmText = (k) => (k < 10 ? `${k.toFixed(1).replace(".", ",")} km` : `${Math.round(k).toLocaleString("de-DE")} km`);
 const sterneHtml = (n) => `<span class="sterne" role="img" aria-label="${n} von 5 Sternen">${[1, 2, 3, 4, 5].map((i) => icon("star", i <= n ? "" : "aus")).join("")}</span>`;
 const platzLink = (id) => `#/platz/${encodeURIComponent(id)}`;
+const fahrtLink = (start) => `#/fahrten/${encodeURIComponent(start)}`;
+const dauerText = (min) => { const m = Math.max(0, Math.round(min)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
+const minuten = (von, bis) => (new Date(bis) - new Date(von)) / 60000;
 
 function vorZeit(iso) {
   const tag = (d) => Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 864e5);
@@ -120,7 +123,7 @@ const app = {
   ansicht: { text: "", ...FILTER_LEER, sort: "zuletzt", richtung: "auf", bezug: "geraet", ebene: "standard", darstellung: "auto", ...lesen(SPEICHER.ansicht, {}) },
   hier: null,
   karte: null, blatt: null,
-  route: { platz: null, bearbeiten: false },
+  route: { platz: null, bearbeiten: false, fahrten: null }, // fahrten: null = zu, "" = Fahrtenbuch, sonst Start der gewählten Fahrt
   offen: new Set(), // aufgeklappte Abschnitte in den Details (bleiben beim Wechsel des Platzes offen)
 
   async start() {
@@ -149,6 +152,7 @@ const app = {
       if (document.visibilityState !== "visible" || !navigator.onLine) return;
       this.camperHolen();
       if (HA && !this.formularOffen() && Date.now() - (this.haZuletzt || 0) > (HA_TAKT_S - 5) * 1000) this.haHolen(true);
+      if (this.route.fahrten !== null) this.fahrtenbuchHolen();
     };
     setInterval(takt, HA_TAKT_S * 1000);
     const nachladen = () => {
@@ -345,24 +349,30 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     return d;
   },
 
-  // ------------------------------------------------------------ Route (#/platz/<id>[/bearbeiten])
+  // ------------------------------------------------------------ Route (#/platz/<id>[/bearbeiten], #/fahrten[/<Start>])
 
   routeLesen(zeichnen = true) {
-    const m = location.hash.match(/^#\/platz\/([^/]+)(\/bearbeiten)?/);
-    const vorher = this.route;
-    this.route = { platz: m ? decodeURIComponent(m[1]) : null, bearbeiten: !!m?.[2] };
+    const m = location.hash.match(/^#\/platz\/([^/]+)(\/bearbeiten)?/), f = HA ? location.hash.match(/^#\/fahrten(?:\/([^/]+))?/) : null;
+    const vorher = this.route, offen = (r) => !!r.platz || (r.fahrten ?? null) !== null;
+    this.route = { platz: m ? decodeURIComponent(m[1]) : null, bearbeiten: !!m?.[2], fahrten: f ? (f[1] ? decodeURIComponent(f[1]) : "") : null };
     if (this.blatt && !this.blatt.breit) {
       if (this.route.bearbeiten) this.blatt.setzen("voll");
-      else if (this.route.platz && !vorher.platz) {
+      else if (offen(this.route) && !offen(vorher)) {
         this.stufeVorher = this.blatt.stufe;
         if (this.blatt.stufe === "klein") this.blatt.setzen("halb");
-      } else if (!this.route.platz && vorher.platz && this.stufeVorher) this.blatt.setzen(this.stufeVorher);
+      } else if (!offen(this.route) && offen(vorher) && this.stufeVorher) this.blatt.setzen(this.stufeVorher);
     }
+    // Liste des Fahrtenbuchs: Rollposition merken, bevor eine Fahrt sie ersetzt
+    if (vorher.fahrten === "" && this.route.fahrten) this.fahrtenRollen = $("#detail .d-rollen")?.scrollTop || 0;
+    if (this.route.fahrten !== null && (vorher.fahrten ?? null) === null) this.fahrtenbuchHolen();
     if (zeichnen) this.zeichnen();
     if (this.blatt) this.blatt.gesperrt = this.route.bearbeiten;
     const p = this.route.platz && this.platz(this.route.platz);
     if (zeichnen && p && this.route.platz !== vorher.platz) this.karte?.zeigen(p);
+    if (zeichnen && this.route.fahrten !== null && this.route.fahrten !== vorher.fahrten) this.fahrtenAusschnitt();
   },
+  /** Im Blatt steht ein Platz oder das Fahrtenbuch statt der Liste. */
+  detailOffen() { return !!this.route.platz || this.route.fahrten !== null; },
   formularOffen() { return this.route.bearbeiten; },
 
   // ------------------------------------------------------------ Bedienfeld, Schnellfilter, Filter
@@ -391,7 +401,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
       if (!$("#ebenen").hidden) return this.ebenenZeigen(false);
-      if (this.route.platz && !this.route.bearbeiten) location.hash = "#/";
+      if (this.detailOffen() && !this.route.bearbeiten) location.hash = this.route.fahrten ? "#/fahrten" : "#/";
     });
     // Maus über einem Listeneintrag (Mac): Punkt auf der Karte hervorheben
     // nur mit echter Maus: auf dem Handy meldet ein Tipp sonst „hover“ und der Punkt bliebe hervorgehoben
@@ -422,8 +432,8 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     });
     this.blatt = new Blatt({
       wurzel: $("#blatt"), griff: $("#griff"),
-      rollbereich: () => (this.route.platz ? $("#detail .d-rollen") : $("#rollen")),
-      kleinHoehe: () => 22 + (this.route.platz ? ($("#detail .d-kopf")?.offsetHeight || 90) + ($("#detail .aktionen")?.offsetHeight || 0) : $("#uebersicht header").offsetHeight) + (this.untenPx || 0),
+      rollbereich: () => (this.detailOffen() ? $("#detail .d-rollen") : $("#rollen")),
+      kleinHoehe: () => 22 + (this.detailOffen() ? ($("#detail .d-kopf")?.offsetHeight || 90) + ($("#detail .aktionen")?.offsetHeight || 0) : $("#uebersicht header").offsetHeight) + (this.untenPx || 0),
       aufStufe: (s) => { if (s === "klein") document.activeElement?.blur?.(); },
     });
   },
@@ -529,7 +539,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     clearTimeout(this.ausschnittZeit);
     this.ausschnittZeit = setTimeout(() => {
       const liste = this.gefiltert(), sig = liste.map((p) => p.id).sort().join();
-      if (!liste.length || sig === this.ausschnittSig || this.route.platz) return;
+      if (!liste.length || sig === this.ausschnittSig || this.detailOffen()) return;
       this.ausschnittSig = sig;
       this.karte?.alle(liste);
     }, wartezeit);
@@ -652,6 +662,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         ${zeile(plural(n, "Platz", "Plätze"), `${stand}. Was du hier änderst, geht beim nächsten Abgleich nach Home Assistant.`, `<button class="knopf flach" id="m-ha-holen" ${ha.verbunden ? "" : "disabled"}>Abgleichen</button>`)}
         ${zeile("Exportieren", "Als Datei, mit oder ohne Fotos, oder als KML.", `<button class="knopf flach" id="m-backup" ${n ? "" : "disabled"}>Exportieren</button>`)}
         ${zeile("Importieren", "Backup, Dateien mit Datum, Fotos mit Ort – geht beim nächsten Abgleich nach Home Assistant.", `<button class="knopf flach" id="m-import">Auswählen</button>`)}
+        ${zeile("Fahrtenbuch", "Gemessene Fahrten mit Route und die Stellplätze dazwischen.", `<button class="knopf flach" id="m-fahrtenbuch">Öffnen</button>`)}
         ${this.offlineInfo ? (({ n: nf, v, g, bytes }) => zeile("Fotos offline", `${v} von ${nf} Vorschauen auf diesem Gerät${this.vorabStand ? ` · ${this.vorabStand}` : ""}`, "")
           + `<label class="zeile"><span>Fotos in voller Größe offline<small>${g} von ${nf} auf diesem Gerät${bytes ? `, alle zusammen etwa ${(bytes / 1048576).toFixed(0)} MB` : ""}. Sonst lädt die App ein großes Foto erst beim Ansehen.</small></span>
             <input type="checkbox" class="schalter" id="m-fotos-offline" ${this.fotosOffline() ? "checked" : ""} ${ha.verbunden ? "" : "disabled"}></label>`)(this.offlineInfo) : ""}</div></div>`;
@@ -668,6 +679,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     const k = (id, fn) => { const b = d.querySelector(id); if (b) b.onclick = fn; };
     k("#m-ha-verbinden", () => this.haVerbindenZeigen());
     k("#m-ha-lokal", () => this.haLokalUebernehmen());
+    k("#m-fahrtenbuch", () => { d.close(); location.hash = "#/fahrten"; });
     const fo = d.querySelector("#m-fotos-offline");
     if (fo) fo.onchange = () => this.fotosOfflineSetzen(fo.checked);
     k("#m-ha-holen", async (e) => { e.currentTarget.disabled = true; await this.haHolen(); if ($("#menue").open) this.menueZeichnen(); });
@@ -1270,7 +1282,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
   },
 
   zeichnen() {
-    document.body.classList.toggle("mit-detail", !!this.route.platz);
+    document.body.classList.toggle("mit-detail", this.detailOffen());
     this.schnellfilterZeichnen();
     if (!this.daten) {
       $("#listenkopf").hidden = true;
@@ -1369,6 +1381,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
   hierId() { const o = this.hierOrt(); return (o && this.daten && quelle.bei(this.daten.plaetze, o[0], o[1])?.id) || null; },
 
   detailZeichnen() {
+    if (this.route.fahrten !== null) return this.fahrtenbuchZeichnen();
     const ziel = $("#detail");
     const p = this.route.platz && this.platz(this.route.platz);
     ziel.hidden = !p;
@@ -1400,6 +1413,137 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     ziel.querySelector(".d-rollen").scrollTop = rollen;
     const b = ziel.querySelector(".fotoband");
     if (b) b.scrollLeft = band;
+  },
+
+  // ------------------------------------------------------------ Fahrtenbuch (nur mit Home Assistant)
+  // Fahrten mit gemessener Route (HA: reise/fahrtenbuch.py), dazwischen die Stellplätze (Besuche) oder ein Halt. Neueste zuerst.
+
+  async fahrtenbuchHolen() {
+    if (!this.fahrtenbuch) {
+      this.fahrtenbuch = (await speicher.meta("ha-fahrtenbuch").catch(() => null)) || null;
+      if (this.fahrtenbuch && this.route.fahrten !== null) { this.zeichnen(); this.fahrtenAusschnitt(); }
+    }
+    if (!ha.verbunden || this.fahrtenbuchLaeuft) return;
+    this.fahrtenbuchLaeuft = true;
+    const neu = !this.fahrtenbuch;
+    try { this.fahrtenbuch = await ha.fahrtenbuchHolen(); this.fahrtenbuchFehler = null; } catch (e) { this.fahrtenbuchFehler = e.message; }
+    this.fahrtenbuchLaeuft = false;
+    if (this.route.fahrten === null) return;
+    this.zeichnen();
+    if (neu) this.fahrtenAusschnitt();
+  },
+
+  fahrt(start) { return (this.fahrtenbuch?.fahrten || []).find((f) => f.start === start) || null; },
+  platzAn(pos) { return pos && this.daten ? quelle.bei(this.daten.plaetze, pos[0], pos[1]) : null; },
+  fahrtName(f, art) {
+    const p = this.platzAn(art === "von" ? f.start_pos : f.ziel_pos);
+    return p?.name || f[art] || (art === "nach" && f.laufend ? "unterwegs" : "?");
+  },
+  /** Strecke: gemessen, wenn Punkte da sind; sonst die Luftlinie (≈). */
+  streckeText(f) {
+    const k = f.punkte.length ? f.gemessen_km : f.km ?? f.gemessen_km;
+    return Number.isFinite(k) ? `${f.punkte.length ? "" : "≈ "}${kmText(k)}` : "";
+  },
+  /** Linien für die Karte: Start, Messpunkte, Ziel (laufende Fahrt: bis zum Camper). */
+  fahrtenWege() {
+    return (this.fahrtenbuch?.fahrten || []).map((f) => ({ id: f.start, punkte: [f.start_pos, ...f.punkte.map((p) => [p[1], p[2]]),
+      f.laufend && !f.ende && this.camper ? [this.camper.lat, this.camper.lon] : f.ziel_pos].filter(Boolean) }));
+  },
+  /** Karte auf die gewählte Fahrt, sonst auf die letzten fünf Fahrten. */
+  fahrtenAusschnitt() {
+    const wege = this.fahrtenWege(), w = this.route.fahrten ? wege.filter((x) => x.id === this.route.fahrten) : wege.slice(0, 5);
+    const punkte = w.flatMap((x) => x.punkte).map(([lat, lon]) => ({ lat, lon }));
+    if (punkte.length) setTimeout(() => this.karte?.alle(punkte), 50); // nach dem Anordnen des Blatts (verdeckter Rand)
+  },
+
+  fahrtenbuchZeichnen() {
+    const ziel = $("#detail");
+    ziel.hidden = false;
+    delete ziel.dataset.formular;
+    const f = this.route.fahrten && this.fahrt(this.route.fahrten);
+    if (this.route.fahrten && !f && this.fahrtenbuch && !this.fahrtenbuchLaeuft) { location.hash = "#/fahrten"; return; }
+    const html = f ? this.fahrtHtml(f) : this.fahrtenHtml();
+    if (html === this.detailHtml) return;
+    const id = `fahrten:${this.route.fahrten}`, gleich = this.detailId === id;
+    const rollen = gleich ? ziel.querySelector(".d-rollen")?.scrollTop || 0 : this.route.fahrten === "" ? this.fahrtenRollen || 0 : 0;
+    this.detailHtml = html;
+    this.detailId = id;
+    ziel.innerHTML = html;
+    ziel.querySelector(".d-rollen").scrollTop = rollen;
+    ziel.querySelectorAll("[data-fahrt-karte]").forEach((b) => (b.onclick = () => this.fahrtenAusschnitt()));
+  },
+
+  fahrtenHtml() {
+    const fb = this.fahrtenbuch, fahrten = fb?.fahrten || [];
+    const gemessen = fahrten.filter((f) => !f.laufend).reduce((s, f) => s + (f.punkte.length ? f.gemessen_km || 0 : f.km || 0), 0);
+    let monat = null;
+    const zeilen = fahrten.map((f, i) => {
+      const m = new Date(f.start).toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+      return (m !== monat ? `<div class="jahr">${esc((monat = m))}</div>` : "") + this.aufenthaltHtml(f, fahrten[i - 1]) + this.fahrtZeileHtml(f);
+    }).join("");
+    const leer = !fb ? (this.fahrtenbuchFehler ? esc(this.fahrtenbuchFehler) : "Lade Fahrten …") : "Noch keine Fahrten. Sie erscheinen hier, sobald Home Assistant die erste Fahrt erfasst hat.";
+    return `<div class="d-kopf"><div class="d-titel"><h1>Fahrtenbuch</h1><div class="d-meta">
+        ${fahrten.length ? `<span>${plural(fahrten.filter((f) => !f.laufend).length, "Fahrt", "Fahrten")}</span><span>${kmText(gemessen)}</span>` : ""}
+        ${fb?.zeit ? `<span>${this.fahrtenbuchFehler ? `Stand ${uhrzeit(fb.zeit)}` : "aktuell"}</span>` : ""}</div></div>
+        <a class="rund" href="#/" title="Schließen" aria-label="Fahrtenbuch schließen">${icon("close")}</a></div>
+      <div class="d-rollen"><div class="fahrten">${zeilen || `<div class="leer">${leer}</div>`}</div></div>`;
+  },
+
+  fahrtZeileHtml(f) {
+    const tag = new Date(f.start), bis = f.ende ? `–${uhr(f.ende)}` : "";
+    const dauer = f.ende ? dauerText(f.min ?? minuten(f.start, f.ende)) : `seit ${dauerText(minuten(f.start, new Date()))}`;
+    return `<a class="platz fahrt" href="${fahrtLink(f.start)}">
+      <div class="f-tag"><b>${tag.getDate()}.</b><span>${tag.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "")}</span></div>
+      <div class="text"><div class="name"><span>${esc(this.fahrtName(f, "von"))} → ${esc(this.fahrtName(f, "nach"))}</span>${f.laufend ? `<span class="etikett hier">${f.ende ? "Ziel folgt" : "läuft"}</span>` : ""}</div>
+        <div class="zeile2">${[`${uhr(f.start)}${bis}`, this.streckeText(f) ? `<b>${this.streckeText(f)}</b>` : "", dauer].filter(Boolean).join(" · ")}</div></div></a>`;
+  },
+
+  /** Was nach der Fahrt kam (bis zur nächsten): Stellplatz mit Nächten oder ein Halt. */
+  aufenthaltHtml(f, danach) {
+    if (f.laufend || !f.ende) return "";
+    const bis = danach ? new Date(danach.start) : new Date(), dauer = minuten(f.ende, bis), p = this.platzAn(f.ziel_pos);
+    const dauerTxt = dauer >= 1440 ? plural(Math.round(dauer / 1440), "Tag", "Tage") : dauerText(dauer);
+    if (p) {
+      const von = new Date(f.ende).getTime() - 3600000, b = (p.besuche_liste || []).find((x) => new Date(x.ankunft) <= bis && (!x.abfahrt || new Date(x.abfahrt).getTime() >= von));
+      const text = [!danach && p.id === this.hierId() ? "jetzt hier" : "", b && this.besucheAn() ? naechteText(b.naechte, b.geparkt) || "ohne Übernachtung" : "", dauerTxt].filter(Boolean).join(" · ");
+      return `<a class="aufenthalt" href="${platzLink(p.id)}" style="${artFarbe(p.art)}">${icon(artName(p.art))}<span><b>${esc(p.name)}</b> · ${text}</span></a>`;
+    }
+    if (dauer < 3) return "";
+    return `<div class="aufenthalt halt">${icon("timer-sand")}<span>${danach ? "Halt" : "Seitdem"}${f.nach ? ` in ${esc(f.nach)}` : ""} · ${dauerTxt}</span></div>`;
+  },
+
+  fahrtHtml(f) {
+    const liste = this.fahrtenbuch.fahrten, i = liste.indexOf(f), aelter = liste[i + 1], neuer = liste[i - 1];
+    const ende = f.ende || new Date().toISOString(), dauer = f.ende ? f.min ?? minuten(f.start, f.ende) : minuten(f.start, ende);
+    const km = f.punkte.length ? f.gemessen_km : f.km, kmh = Number.isFinite(km) && dauer > 0 ? Math.round(km / (dauer / 60)) : null;
+    const spitze = Math.max(0, ...f.punkte.map((p) => p[3] || 0));
+    const ort = (pos, art, zeit) => {
+      const p = this.platzAn(pos), name = esc(this.fahrtName(f, art));
+      return `<dt>${art === "von" ? "Abfahrt" : "Ankunft"}</dt><dd>${zeit ? uhrzeit(zeit) : "–"}<small>${p ? `<a href="${platzLink(p.id)}">${name}</a>` : name}</small></dd>`;
+    };
+    const werte = [
+      ort(f.start_pos, "von", f.start), ort(f.ziel_pos, "nach", f.ende),
+      Number.isFinite(f.km) ? `<dt>Luftlinie</dt><dd>${kmText(f.km)}</dd>` : "",
+      spitze ? `<dt>Höchste gemessene Geschwindigkeit</dt><dd>${spitze} km/h</dd>` : "",
+      `<dt>Messpunkte</dt><dd>${f.punkte.length}</dd>`,
+      Number.isFinite(f.wh) ? `<dt>Ladung durch die Lichtmaschine</dt><dd>${Math.round(f.wh)} Wh</dd>` : "",
+    ].join("");
+    return `<div class="d-kopf"><div class="d-titel"><h1>${esc(this.fahrtName(f, "von"))} → ${esc(this.fahrtName(f, "nach"))}</h1>
+        <div class="d-meta"><span>${new Date(f.start).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" })}</span>
+          ${f.laufend ? `<span class="etikett hier">${f.ende ? "Ziel folgt" : "läuft"}</span>` : ""}</div></div>
+        <a class="rund" href="#/fahrten" title="Zurück zum Fahrtenbuch" aria-label="Zurück zum Fahrtenbuch">${icon("close")}</a></div>
+      <div class="aktionen">
+        <a class="knopf" href="#/fahrten">${icon("road-variant")}Alle Fahrten</a>
+        <button class="knopf" data-fahrt-karte>${icon("map")}Karte</button>
+        ${aelter ? `<a class="knopf" href="${fahrtLink(aelter.start)}">${icon("chevron-left")}Davor</a>` : `<span class="knopf" aria-disabled="true">${icon("chevron-left")}Davor</span>`}
+        ${neuer ? `<a class="knopf" href="${fahrtLink(neuer.start)}">${icon("chevron-right")}Danach</a>` : `<span class="knopf" aria-disabled="true">${icon("chevron-right")}Danach</span>`}</div>
+      <div class="d-rollen"><div class="inhalt">
+        <div class="fakten">
+          <div class="fakt"><b>${Number.isFinite(km) ? `${f.punkte.length ? "" : "≈ "}${kmText(km)}` : "–"}</b><span>${f.punkte.length ? "gemessen" : "Luftlinie"}</span></div>
+          <div class="fakt"><b>${dauerText(dauer)}</b><span>${f.ende ? "Fahrzeit" : "bisher"}</span></div>
+          <div class="fakt"><b>${kmh ?? "–"}</b><span>km/h im Schnitt</span></div></div>
+        ${f.punkte.length ? "" : `<p class="grau klein">Für diese Fahrt gibt es keine gemessene Route, nur Start und Ziel.</p>`}
+        <dl class="werte">${werte}</dl></div></div>`;
   },
 
   detailInhalt(p) {
@@ -1936,9 +2080,10 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
         this.ebenenZeigen(false);
         if (document.body.classList.contains("waehlt")) return;
         if (this.formularOffen()) return this.meldung("Erst speichern oder abbrechen.");
-        if (!this.blatt.breit && this.blatt.stufe !== "halb" && this.route.platz) this.blatt.setzen("halb");
+        if (!this.blatt.breit && this.blatt.stufe !== "halb" && this.detailOffen()) this.blatt.setzen("halb");
         location.hash = platzLink(id);
       },
+      aufFahrt: (start) => { if (this.route.fahrten !== null) location.hash = fahrtLink(start); },
       aufLeer: () => { this.ebenenZeigen(false); if (!this.blatt.breit && !this.formularOffen()) this.blatt.setzen("klein"); },
       aufHover: (id) => this.hover(id, false),
     });
@@ -1967,6 +2112,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
     // Der geöffnete Platz bleibt sichtbar, auch wenn ihn der Filter ausblendet
     const p = this.route.platz && this.platz(this.route.platz);
     this.karte.setzen(liste, this.hier);
+    this.karte.routenSetzen(this.route.fahrten !== null ? this.fahrtenWege() : [], this.route.fahrten);
     if (p && !liste.some((x) => x.id === p.id)) this.karte.plaetze.set(p.id, p);
     this.karte.waehlen(p?.id || null);
     if (!this.ersterAusschnitt && liste.length) {

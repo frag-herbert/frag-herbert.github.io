@@ -28,7 +28,7 @@ export const DATENSCHUTZ = `
     welche Kartengegend abgerufen wird – nicht aber deine Plätze.</p>
   <table class="anbieter">${ANBIETER.map(([n, h, w, l]) => `<tr><td><b>${n}</b><small>${h}</small></td><td>${w}<small>${l}</small></td></tr>`).join("")}</table>
   <p><b>Mit Home Assistant verbunden</b> (nur wer das in den Einstellungen einrichtet): Die App spricht direkt mit deiner eigenen
-    Home Assistant, ohne Umweg. Die Anmeldung bleibt in diesem Browser; die Kopie deiner Plätze liegt wie alles andere nur auf dem Gerät.</p>
+    Home Assistant, ohne Umweg. Die Anmeldung bleibt in diesem Browser; die Kopie deiner Plätze (und des Fahrtenbuchs, falls deine Home Assistant eines führt) liegt wie alles andere nur auf dem Gerät.</p>
   <p>Angesehene Kartenausschnitte bleiben eine Weile auf dem Gerät, damit die Karte auch ohne Netz geht.</p>
   <h3>Löschen</h3>
   <p>Einstellungen → Löschen → „Alle Daten auf diesem Gerät löschen“ entfernt Plätze, Fotos, die Kopie aus Home Assistant samt Anmeldung,
