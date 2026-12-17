@@ -4,21 +4,21 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=35";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=35";
-import { speicher, BESTAND } from "./speicher.js?v=35";
-import { ha } from "./ha.js?v=35";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=35";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=35";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=35";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=35";
-import { Karte } from "./karte.js?v=35";
-import { EBENEN } from "./kartenstil.js?v=35";
-import { Blatt } from "./blatt.js?v=35";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=35";
-import { landName, landSuchen } from "./laender.js?v=35";
+import { icon } from "./icons.js?v=36";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=36";
+import { speicher, BESTAND } from "./speicher.js?v=36";
+import { ha } from "./ha.js?v=36";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=36";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=36";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=36";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=36";
+import { Karte } from "./karte.js?v=36";
+import { EBENEN } from "./kartenstil.js?v=36";
+import { Blatt } from "./blatt.js?v=36";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=36";
+import { landName, landSuchen } from "./laender.js?v=36";
 
-const VERSION = "0.24.1";
+const VERSION = "0.25.0";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, Änderungen gehen zurück nach HA (KONZEPT-WEBAPP.md 12.2.1)
 const HA_TAKT_S = 60; // Abgleich mit HA, solange die App sichtbar ist (nur Änderungen: auf dem Pi ca. 13 ms, ca. 11 KB)
@@ -124,6 +124,7 @@ const app = {
   hier: null,
   karte: null, blatt: null,
   route: { platz: null, bearbeiten: false, fahrten: null }, // fahrten: null = zu, "" = Fahrtenbuch, sonst Start der gewählten Fahrt
+  umgebungArt: "", // Details: Art-Filter in „In der Umgebung“ (leer = alle)
   offen: new Set(), // aufgeklappte Abschnitte in den Details (bleiben beim Wechsel des Platzes offen)
 
   async start() {
@@ -1594,13 +1595,29 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       </div>`;
   },
 
-  /** „In der Umgebung“: bis zu fünf eigene Plätze im Umkreis von UMGEBUNG_KM, nächste zuerst (z. B. die nächste Versorgung). */
+  /** „In der Umgebung“: bis zu fünf eigene Plätze im Umkreis von UMGEBUNG_KM, nächste zuerst (z. B. die nächste Versorgung).
+   *  Liegen verschiedene Arten in der Nähe, filtern Chips nach Art; die Wahl bleibt beim Wechsel des Platzes (umgebungArt). */
+  umgebungNahe(p) {
+    return (this.daten?.plaetze || []).filter((q) => q.id !== p.id).map((q) => [q, km(p.lat, p.lon, q.lat, q.lon)])
+      .filter(([, d]) => d <= UMGEBUNG_KM).sort((a, b) => a[1] - b[1]);
+  },
+
+  umgebungListe(nahe) {
+    const art = this.umgebungArt, auswahl = (art ? nahe.filter(([q]) => (q.art || "") === art) : nahe).slice(0, 5);
+    return auswahl.map(([q, d]) => `<li><a href="${platzLink(q.id)}" style="${artFarbe(q.art)}">${icon(artName(q.art))}<span>${esc(q.name)}<small>${esc(q.art || "ohne Art")}</small></span><b>${kmText(d)}</b></a></li>`).join("");
+  },
+
   umgebungHtml(p) {
-    const nahe = (this.daten?.plaetze || []).filter((q) => q.id !== p.id).map((q) => [q, km(p.lat, p.lon, q.lat, q.lon)])
-      .filter(([, d]) => d <= UMGEBUNG_KM).sort((a, b) => a[1] - b[1]).slice(0, 5);
+    const nahe = this.umgebungNahe(p);
     if (!nahe.length) return "";
+    const zahl = {};
+    for (const [q] of nahe) if (q.art) zahl[q.art] = (zahl[q.art] || 0) + 1;
+    const arten = ARTEN.filter(([t]) => zahl[t]);
+    if (this.umgebungArt && !zahl[this.umgebungArt]) this.umgebungArt = ""; // hier gibt es die gewählte Art nicht: alle zeigen
+    const chips = arten.length > 1 || (arten.length === 1 && arten[0][0] === this.umgebungArt) ? `<div class="chips umgebung-arten">${arten.map(([t, s]) =>
+      `<button class="chip ${t === this.umgebungArt ? "an" : ""}" data-umgebung-art="${esc(t)}" aria-pressed="${t === this.umgebungArt}" style="${artFarbe(t)}">${icon(s)}${t}<span class="anzahl">${zahl[t]}</span></button>`).join("")}</div>` : "";
     return this.klappe("umgebung", "map-marker-distance", "In der Umgebung", `${plural(nahe.length, "Platz", "Plätze")} bis ${UMGEBUNG_KM} km`,
-      `<ul class="umgebung">${nahe.map(([q, d]) => `<li><a href="${platzLink(q.id)}" style="${artFarbe(q.art)}">${icon(artName(q.art))}<span>${esc(q.name)}<small>${esc(q.art || "ohne Art")}</small></span><b>${kmText(d)}</b></a></li>`).join("")}</ul>`);
+      `${chips}<ul class="umgebung">${this.umgebungListe(nahe)}</ul>`);
   },
 
   /** „Gemessen“ (nur HA-Bestand): Solar-Ausbeute und je Jahreszeit, Verbrauch, Nachttemperatur aus dem Steckbrief von HA – wie in der Pi-Webapp. */
@@ -1724,6 +1741,12 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       if (!this.blatt.breit) this.blatt.setzen("klein");
       this.karte?.zeigen(p, { mindestzoom: 14, immer: true });
     };
+    // Art-Chips in „In der Umgebung“: nochmal tippen = wieder alle Arten
+    ziel.querySelectorAll("[data-umgebung-art]").forEach((el) => (el.onclick = () => {
+      this.umgebungArt = this.umgebungArt === el.dataset.umgebungArt ? "" : el.dataset.umgebungArt;
+      ziel.querySelectorAll("[data-umgebung-art]").forEach((c) => { const an = c.dataset.umgebungArt === this.umgebungArt; c.classList.toggle("an", an); c.setAttribute("aria-pressed", an); });
+      ziel.querySelector(".umgebung").innerHTML = this.umgebungListe(this.umgebungNahe(p));
+    }));
     ziel.querySelector("[data-koordinaten]").onclick = () => this.kopieren(p.koordinaten, "Koordinaten kopiert");
     // Favorit per Siri: eigener Kurzbefehl mit der einzigen Aktion „URLs öffnen“ und diesem Link – startet die Route in Google Maps,
     // auch in CarPlay, ohne Netz zum Pi. Name des Kurzbefehls = Sprachbefehl (nicht mit „Fahre zu“ beginnen, sonst nimmt Siri Apple Karten)

@@ -256,6 +256,7 @@ details.klappe { border-bottom: 1px solid var(--linie); }
 .balken.mittel i { background: var(--stern); }
 .balken.schwach i { background: var(--warn); }
 /* Details: „In der Umgebung“ – eigene Plätze in der Nähe */
+.umgebung-arten { margin: 4px 0 6px -34px; }
 .umgebung { margin: 0 0 0 -34px; padding: 0; list-style: none; }
 .umgebung a { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 0; color: inherit; text-decoration: none; }
 .umgebung li + li a { border-top: 1px solid var(--linie); }
