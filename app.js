@@ -4,21 +4,21 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=32";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=32";
-import { speicher, BESTAND } from "./speicher.js?v=32";
-import { ha } from "./ha.js?v=32";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=32";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=32";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=32";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=32";
-import { Karte } from "./karte.js?v=32";
-import { EBENEN } from "./kartenstil.js?v=32";
-import { Blatt } from "./blatt.js?v=32";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=32";
-import { landName, landSuchen } from "./laender.js?v=32";
+import { icon } from "./icons.js?v=33";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=33";
+import { speicher, BESTAND } from "./speicher.js?v=33";
+import { ha } from "./ha.js?v=33";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=33";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=33";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=33";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=33";
+import { Karte } from "./karte.js?v=33";
+import { EBENEN } from "./kartenstil.js?v=33";
+import { Blatt } from "./blatt.js?v=33";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=33";
+import { landName, landSuchen } from "./laender.js?v=33";
 
-const VERSION = "0.23.1";
+const VERSION = "0.23.2";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, Änderungen gehen zurück nach HA (KONZEPT-WEBAPP.md 12.2.1)
 const HA_TAKT_S = 60; // Abgleich mit HA, solange die App sichtbar ist (nur Änderungen: auf dem Pi ca. 13 ms, ca. 11 KB)
@@ -218,9 +218,11 @@ const app = {
       return this.hinweis(null);
     }
     if (!d.plaetze.length) return this.hinweis(null);
-    // Offener Besuch von gestern oder früher, obwohl das Gerät woanders ist (oder der Ort unbekannt): sonst zählen die Nächte endlos weiter
+    // Offener Besuch von gestern oder früher, obwohl das Gerät woanders ist (oder der Ort unbekannt): sonst zählen die Nächte endlos weiter.
+    // Nicht mit Home Assistant: dort trägt die Stellplatz-Erkennung die Abfahrt beim nächsten Platz ein; der Camper-Standort folgt
+    // der Fahrt, ohne Ausnahme käme der Hinweis während jeder Fahrt.
     const heute = tagVon(new Date());
-    for (const p of this.besucheAn() ? d.plaetze : []) {
+    for (const p of this.besucheAn() && !d.ha ? d.plaetze : []) {
       const b = p.besuche_liste.find((x) => !x.abfahrt && x.ankunft.slice(0, 10) < heute);
       if (b && p.id !== this.hierId() && !ruhe(`abfahrt-${b.id}`)) {
         return this.hinweis(`„${p.name}“: Die Abfahrt ist noch offen.`, false, { text: "Eintragen", tun: () => this.besuchZeigen(p, b), ruhe: `abfahrt-${b.id}`, tage: 1 });
