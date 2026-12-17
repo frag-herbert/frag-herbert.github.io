@@ -88,7 +88,7 @@ Wer eine eigene Home Assistant mit der Integration `frag_herbert` hat, kann sich
 - `…/stand?seit=N&kennung=K` holt nur Änderungen (Stand-Nummer und Kennung in meta `ha-stand`, Stand je Platz in `ha-basis`).
 - **Plätze ohne Besuch** (seit 0.23.0): auch im HA-Bestand – anlegen ohne Besuch, letzten Besuch löschen, Import ohne Datum, „Plätze von
   diesem Gerät übernehmen“ samt vorgemerkten. HA führt sie im selben Protokoll; die übrigen Teile von HA (Todo-Listen, Dashboard-Karte,
-  Kurzbefehle, Pi-Webapp) sehen sie nicht. Kommt der Camper in ihrem Umkreis an, trägt die Erkennung dort den ersten Besuch ein.
+  Kurzbefehle) sehen sie nicht. Kommt der Camper in ihrem Umkreis an, trägt die Erkennung dort den ersten Besuch ein.
 - **Schreiben (Stufe 2a–2e):** Beschreibung, Nächte, Besuche, Fotos, neue Plätze und Löschen sind im HA-Bestand änderbar; jede Änderung kommt in die Warteschlange
   (meta `ha-warteschlange`: je Platz Basis-Stand, geänderte Felder und Nächte). `ha.abgleichen()`: holen, Plätze mit offenen Änderungen
   gegen den neuen Stand aus HA zusammenführen (`haZusammenfuehren`: lokal geänderte Felder bleiben, außer HA hat sie danach geändert),
