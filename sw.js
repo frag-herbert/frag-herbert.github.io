@@ -3,9 +3,9 @@
  * Neue Version: VERSION erhöhen und die ?v=-Angaben in APP, index.html und den import-Zeilen angleichen (tools/pruefen.py).
  * Es werden nur eigene Caches („herbert-…“) angefasst.
  */
-const VERSION = "herbert-app-34";
-const APP = ["./", "app.js?v=34", "app.css?v=34", "thema.js?v=34", "daten.js?v=34", "speicher.js?v=34", "plaetze.js?v=34", "backup.js?v=34", "abgleich.js?v=34", "zip.js?v=34", "import.js?v=34", "karte.js?v=34",
-  "kartenstil.js?v=34", "blatt.js?v=34", "icons.js?v=34", "info.js?v=34", "ha.js?v=34", "laender.js?v=34", "laender.json?v=1", "manifest.webmanifest", "maplibre/maplibre-gl-csp.js?v=6.24.0", "maplibre/maplibre-gl-csp-worker.js",
+const VERSION = "herbert-app-35";
+const APP = ["./", "app.js?v=35", "app.css?v=35", "thema.js?v=35", "daten.js?v=35", "speicher.js?v=35", "plaetze.js?v=35", "backup.js?v=35", "abgleich.js?v=35", "zip.js?v=35", "import.js?v=35", "karte.js?v=35",
+  "kartenstil.js?v=35", "blatt.js?v=35", "icons.js?v=35", "info.js?v=35", "ha.js?v=35", "laender.js?v=35", "laender.json?v=1", "manifest.webmanifest", "maplibre/maplibre-gl-csp.js?v=6.24.0", "maplibre/maplibre-gl-csp-worker.js",
   "maplibre/maplibre-gl.css?v=6.24.0", "icon-180.png?v=13", "icon-192.png?v=13", "icon-512.png?v=13"];
 const KACHELN = "herbert-karte";
 const KACHEL_TAGE = 60;

@@ -12,8 +12,8 @@
  *   Fahrtenbuch: GET <HA>/api/frag_herbert/fahrtenbuch → { fahrten: [{ start, ende, laufend, von, nach, km, min, wh, start_pos, ziel_pos,
  *              gemessen_km, punkte: [[t, lat, lon, kmh]] }] } (neueste zuerst; offline in meta „ha-fahrtenbuch“)
  */
-import { speicher, BESTAND } from "./speicher.js?v=34";
-import { platzPruefen, fotoPruefen, haZusammenfuehren, neueId } from "./plaetze.js?v=34";
+import { speicher, BESTAND } from "./speicher.js?v=35";
+import { platzPruefen, fotoPruefen, haZusammenfuehren, neueId } from "./plaetze.js?v=35";
 
 const SEITE = new URL("./", location.href).href.split(/[?#]/)[0];
 const K = { ha: "herbert-ha", zustand: "herbert-ha-zustand", bestand: "herbert-bestand", loeschen: "herbert-ha-loeschen" };

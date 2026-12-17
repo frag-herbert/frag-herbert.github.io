@@ -4,21 +4,21 @@
  * Statische Seite ohne Server: alle Daten liegen in der Datenbank des Browsers (speicher.js). daten.js = Datenschicht, plaetze.js = Rechenregeln,
  * backup.js + zip.js = Sichern und Einspielen, karte.js + kartenstil.js = Karte (MapLibre), blatt.js = Bedienfeld/ziehbares Blatt.
  */
-import { icon } from "./icons.js?v=34";
-import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=34";
-import { speicher, BESTAND } from "./speicher.js?v=34";
-import { ha } from "./ha.js?v=34";
-import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=34";
-import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=34";
-import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=34";
-import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=34";
-import { Karte } from "./karte.js?v=34";
-import { EBENEN } from "./kartenstil.js?v=34";
-import { Blatt } from "./blatt.js?v=34";
-import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=34";
-import { landName, landSuchen } from "./laender.js?v=34";
+import { icon } from "./icons.js?v=35";
+import { quelle, lesen, schreiben, SPEICHER, APP_URL } from "./daten.js?v=35";
+import { speicher, BESTAND } from "./speicher.js?v=35";
+import { ha } from "./ha.js?v=35";
+import { backupErstellen, backupLesen, backupEinspielen, backupUebernehmen, kmlErstellen } from "./backup.js?v=35";
+import { dateiLesen, fotosLesen, auswerten } from "./import.js?v=35";
+import { abgleichen, aufloesen, folgefragen, entfernungen, FELDNAMEN } from "./abgleich.js?v=35";
+import { km, koordinatenLesen, lokal, tagVon, letzteAenderung, park4nightNormal, PREIS_MAX, UMKREIS_KM, PAPIERKORB_TAGE } from "./plaetze.js?v=35";
+import { Karte } from "./karte.js?v=35";
+import { EBENEN } from "./kartenstil.js?v=35";
+import { Blatt } from "./blatt.js?v=35";
+import { DATENSCHUTZ, LIZENZEN } from "./info.js?v=35";
+import { landName, landSuchen } from "./laender.js?v=35";
 
-const VERSION = "0.24.0";
+const VERSION = "0.24.1";
 const TESTVERSION = VERSION.startsWith("0."); // bis 1.0: Hinweis beim Start, frühere Backup-Erinnerung
 const HA = BESTAND === "ha"; // Kopie aus Home Assistant, Änderungen gehen zurück nach HA (KONZEPT-WEBAPP.md 12.2.1)
 const HA_TAKT_S = 60; // Abgleich mit HA, solange die App sichtbar ist (nur Änderungen: auf dem Pi ca. 13 ms, ca. 11 KB)
@@ -1587,6 +1587,7 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
               ${p.umkreis_km > UMKREIS_KM ? `<dt>Umkreis</dt><dd>${String(p.umkreis_km).replace(".", ",")} km</dd>` : ""}</dl>
               <div class="knoepfe"><a class="knopf flach" href="https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(5)},${p.lon.toFixed(5)}" target="_blank" rel="noopener">${icon("google-maps")}Google Maps</a>
               <a class="knopf flach" href="${esc(p.apple)}" target="_blank" rel="noopener">Route in Apple Karten</a>
+              <button type="button" class="knopf flach" data-kurzbefehl title="Link für einen eigenen Siri-Kurzbefehl (Aktion „URLs öffnen“): startet die Route in Google Maps">${icon("link-variant")}Link für Kurzbefehl</button>
               ${p.park4night_link ? `<a class="knopf flach" href="${esc(p.park4night_link)}" target="_blank" rel="noopener">${icon("open-in-new")}In park4night öffnen</a>` : ""}</div>`)}
           </div>
         </div>
@@ -1724,6 +1725,10 @@ Die App dort hat einen eigenen Speicher. Plätze aus dem Browser nimmst du mit e
       this.karte?.zeigen(p, { mindestzoom: 14, immer: true });
     };
     ziel.querySelector("[data-koordinaten]").onclick = () => this.kopieren(p.koordinaten, "Koordinaten kopiert");
+    // Favorit per Siri: eigener Kurzbefehl mit der einzigen Aktion „URLs öffnen“ und diesem Link – startet die Route in Google Maps,
+    // auch in CarPlay, ohne Netz zum Pi. Name des Kurzbefehls = Sprachbefehl (nicht mit „Fahre zu“ beginnen, sonst nimmt Siri Apple Karten)
+    ziel.querySelector("[data-kurzbefehl]").onclick = () =>
+      this.kopieren(`comgooglemaps://?daddr=${p.lat.toFixed(5)},${p.lon.toFixed(5)}&directionsmode=driving`, "Link kopiert – im Kurzbefehl bei „URLs öffnen“ einfügen");
     const up = ziel.querySelector("#upload");
     if (up) up.onchange = () => { const d = [...up.files]; up.value = ""; this.hochladen(p, d); };
     const kor = ziel.querySelector("[data-korrigieren]"), ul = ziel.querySelector(".besuche");
