@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
-"""Durchlauf im echten Browser: test.py <ausgabeordner>. Eigener Server, leere Datenbank je Lauf, keine echten Daten.
-WebKit als iPhone und Mac-Fenster; Chromium als Android-Handy und Fenster (Offline nur dort: Playwright-WebKit kann keine Service Worker)."""
+"""Durchlauf im echten Browser. Eigener Server, leere Datenbank je Lauf, keine echten Daten.
+WebKit als iPhone und Mac-Fenster; Chromium als Android-Handy und Fenster (Offline nur dort: Playwright-WebKit kann keine Service Worker).
+
+  test.py <ordner> [--voll]        alle vier Geräte gleichzeitig (je eigener Server, Port, Unterordner)
+  test.py <ordner> --schnell       nur iPhone – für kleine, örtlich begrenzte Änderungen (README, „Tests“)
+  test.py <ordner> --nacheinander  alle vier nacheinander (falls WebKit unter Last stockt)
+  test.py <ordner> --seit <ref>    zusätzlich tools/uebergang.py <ref> (gleichzeitig)
+  test.py <ordner> <gerät>         ein Gerät: iphone, android, mac, chrome
+Vorher läuft immer tools/pruefen.py."""
 import json
 import os
 import re
@@ -15,7 +22,9 @@ from playwright.sync_api import sync_playwright
 HIER = os.path.dirname(os.path.abspath(__file__))
 AUS = sys.argv[1]
 os.makedirs(AUS, exist_ok=True)
-PORT = 8791
+GERAETE = ("iphone", "android", "mac", "chrome")
+PORT = int(os.environ.get("HERBERT_TEST_PORT", 8791))
+LOG = f"{AUS}/ha-attrappe.json.log"
 URL = f"http://localhost:{PORT}/"
 alle = []
 
@@ -1106,7 +1115,7 @@ def lauf(p, name, motor, optionen):
         js("document.querySelector('#menue').close()")
         p2 = js("import('./daten.js?v=32').then(m => m.quelle.daten()).then(d => d.plaetze[0])")
         muss(p2["name"] == "Am Weiher (neu)" and p2["fotos"] == 1 and p2["zeiten"]["name"] == "2026-11-28T12:00:00+01:00", (p2["name"], p2["fotos"], p2["zeiten"]["name"]))
-        protokoll = open(f"{AUS}/ha-attrappe.json.log").read().split("\n")
+        protokoll = open(LOG).read().split("\n")
         muss("stand aenderungen seit=7" in protokoll, protokoll)
 
         # Export im HA-Bestand (12.8.2): erst Stand holen; große Fotos, die nicht auf dem Gerät liegen, aus HA laden (nicht dauerhaft ablegen)
@@ -1168,7 +1177,7 @@ def lauf(p, name, motor, optionen):
         warte("!document.querySelector('.etikett.offen-ha') && document.querySelector('#meldung:not([hidden])')")
         muss("übernommen" in g.inner_text("#meldung"), g.inner_text("#meldung"))
         js("document.querySelector('#menue').close()")
-        saetze = [json.loads(z[12:]) for z in open(f"{AUS}/ha-attrappe.json.log").read().split("\n") if z.startswith("aenderungen ")]
+        saetze = [json.loads(z[12:]) for z in open(LOG).read().split("\n") if z.startswith("aenderungen ")]
         muss(saetze, "kein Änderungssatz")
         ziel = saetze[-1]["plaetze"][0]
         muss(ziel["id"] == "2026-08-01T18:00" and ziel["platz"]["notiz"] == "Aus Frag Herbert geändert" and saetze[-1]["vorgang"], ziel)
@@ -1189,15 +1198,15 @@ def lauf(p, name, motor, optionen):
         js("document.querySelector('[data-menue]').click()")
         g.wait_for_selector("#m-ha-holen")
         muss("Papierkorb" in g.inner_text("#menue"), "Papierkorb fehlt im HA-Bestand")
-        saetze_vorher = open(f"{AUS}/ha-attrappe.json.log").read().count("\naenderungen ")
+        saetze_vorher = open(LOG).read().count("\naenderungen ")
         g.click("#m-ha-holen")
         for _ in range(100):  # bis HA (die Attrappe) einen weiteren Änderungssatz bekommen hat
-            if open(f"{AUS}/ha-attrappe.json.log").read().count("\naenderungen ") > saetze_vorher:
+            if open(LOG).read().count("\naenderungen ") > saetze_vorher:
                 break
             g.wait_for_timeout(200)
         g.wait_for_timeout(500)
         js("document.querySelector('#menue').close()")
-        ziel = [json.loads(z[12:]) for z in open(f"{AUS}/ha-attrappe.json.log").read().split("\n") if z.startswith("aenderungen ")][-1]["plaetze"][0]["platz"]
+        ziel = [json.loads(z[12:]) for z in open(LOG).read().split("\n") if z.startswith("aenderungen ")][-1]["plaetze"][0]["platz"]
         bs = {b["id"]: b for b in ziel["besuche"]}
         muss(ziel["geloescht"] and bs["2026-11-10T12:00"]["weg"] and bs["2026-08-01T18:00"]["weg"], (ziel["geloescht"], {k: v["weg"] for k, v in bs.items()}))
 
@@ -1211,11 +1220,11 @@ def lauf(p, name, motor, optionen):
         g.wait_for_selector("#m-ha-holen")
         g.click("#m-ha-holen")
         for _ in range(100):
-            if f"foto {fid} 2026-08-01T18:00" in open(f"{AUS}/ha-attrappe.json.log").read():
+            if f"foto {fid} 2026-08-01T18:00" in open(LOG).read():
                 break
             g.wait_for_timeout(200)
         js("document.querySelector('#menue').close()")
-        log = open(f"{AUS}/ha-attrappe.json.log").read()
+        log = open(LOG).read()
         muss(f"foto {fid} 2026-08-01T18:00" in log and " ffd8" in log, "Foto nicht hochgeladen")
         satz = [json.loads(z[12:]) for z in log.split("\n") if z.startswith("aenderungen ")][-1]
         muss(satz["fotos_entfernen"] == [{"id": "ha_eins", "platz": "2026-08-01T18:00"}], satz["fotos_entfernen"])
@@ -1226,7 +1235,7 @@ def lauf(p, name, motor, optionen):
         if mobil:
             js("document.querySelector('#griff').click()")
             g.wait_for_timeout(400)
-        saetze_vorher = open(f"{AUS}/ha-attrappe.json.log").read().count("\naenderungen ")
+        saetze_vorher = open(LOG).read().count("\naenderungen ")
         g.click("#hierknopf")
         g.fill('[name="ort"]', "46.5, 8.0")
         g.click('[data-weg="text"]')
@@ -1235,16 +1244,16 @@ def lauf(p, name, motor, optionen):
         g.check('input[name="vorgemerkt"]')
         g.click("#speichern")
         for _ in range(150):  # automatischer Abgleich 5 s nach der Änderung
-            if open(f"{AUS}/ha-attrappe.json.log").read().count("\naenderungen ") > saetze_vorher:
+            if open(LOG).read().count("\naenderungen ") > saetze_vorher:
                 break
             g.wait_for_timeout(200)
-        neu = [x for x in [json.loads(z[12:]) for z in open(f"{AUS}/ha-attrappe.json.log").read().split("\n") if z.startswith("aenderungen ")][-1]["plaetze"] if x.get("neu")]
+        neu = [x for x in [json.loads(z[12:]) for z in open(LOG).read().split("\n") if z.startswith("aenderungen ")][-1]["plaetze"] if x.get("neu")]
         muss(neu and neu[0]["platz"]["name"] == "Neu im HA-Bestand" and neu[0]["platz"]["besuche"] == [] and neu[0]["platz"]["vorgemerkt"] is True, neu)
         muss("Nicht besucht" in g.inner_text("#detail .d-meta") and "Will ich hin" in g.inner_text("#detail .d-meta"), g.inner_text("#detail .d-meta"))
 
         # Stufe 2e: Plätze dieses Geräts (lokaler Bestand, „vorher“) über die Import-Vorschau in den HA-Bestand
         lokal_mit_besuch = [p for p in vorher["plaetze"] if not p.get("geloescht")]  # seit 0.23 auch ohne Besuch
-        saetze_vorher = open(f"{AUS}/ha-attrappe.json.log").read().count("\naenderungen ")
+        saetze_vorher = open(LOG).read().count("\naenderungen ")
         js("document.querySelector('[data-menue]').click()")
         g.wait_for_selector("#menue[open]")
         js("document.querySelectorAll('#menue details[data-m]').forEach(x => x.open = true)")
@@ -1255,16 +1264,16 @@ def lauf(p, name, motor, optionen):
         warte("/nächsten Abgleich/.test(document.querySelector('#import')?.textContent || '')")  # Abschlussmeldung (Schließen gibt es schon in der Vorschau)
         js("document.querySelector('#import [data-zu]').click()")
         for _ in range(150):
-            if open(f"{AUS}/ha-attrappe.json.log").read().count("\naenderungen ") > saetze_vorher:
+            if open(LOG).read().count("\naenderungen ") > saetze_vorher:
                 break
             g.wait_for_timeout(200)
-        neu = [x for x in [json.loads(z[12:]) for z in open(f"{AUS}/ha-attrappe.json.log").read().split("\n") if z.startswith("aenderungen ")][-1]["plaetze"] if x.get("neu")]
+        neu = [x for x in [json.loads(z[12:]) for z in open(LOG).read().split("\n") if z.startswith("aenderungen ")][-1]["plaetze"] if x.get("neu")]
         muss(sorted(x["id"] for x in neu) == sorted(p["id"] for p in lokal_mit_besuch), (sorted(x["id"] for x in neu), sorted(p["id"] for p in lokal_mit_besuch)))
 
         # Import im HA-Bestand: Einträge mit Datum kommen mit Besuch nach HA, ohne Datum als „nicht besucht“
         pfad = f"{AUS}/ha-import.csv"
         open(pfad, "w").write("name,lat,lon,datum\nHA-Import mit Datum,47.2,11.1,2026-09-05\nHA-Import ohne Datum,47.3,11.2,\n")
-        saetze_vorher = open(f"{AUS}/ha-attrappe.json.log").read().count("\naenderungen ")
+        saetze_vorher = open(LOG).read().count("\naenderungen ")
         js("document.querySelector('[data-menue]').click()")
         g.wait_for_selector("#menue[open] #m-import")
         g.click("#m-import")
@@ -1277,10 +1286,10 @@ def lauf(p, name, motor, optionen):
         muss(not g.locator("#import #i-rueck").count() and "Home Assistant" in g.inner_text("#import"), g.inner_text("#import").replace("\n", " | "))
         js("document.querySelector('#import [data-zu]').click()")
         for _ in range(150):
-            if open(f"{AUS}/ha-attrappe.json.log").read().count("\naenderungen ") > saetze_vorher:
+            if open(LOG).read().count("\naenderungen ") > saetze_vorher:
                 break
             g.wait_for_timeout(200)
-        neu = [x for x in [json.loads(z[12:]) for z in open(f"{AUS}/ha-attrappe.json.log").read().split("\n") if z.startswith("aenderungen ")][-1]["plaetze"] if x.get("neu")]
+        neu = [x for x in [json.loads(z[12:]) for z in open(LOG).read().split("\n") if z.startswith("aenderungen ")][-1]["plaetze"] if x.get("neu")]
         neu = {x["platz"]["name"]: x["platz"] for x in neu}
         muss(sorted(neu) == ["HA-Import mit Datum", "HA-Import ohne Datum"] and neu["HA-Import mit Datum"]["besuche"][0]["ankunft"].startswith("2026-09-05")
              and neu["HA-Import mit Datum"]["land"] == "AT" and neu["HA-Import ohne Datum"]["besuche"] == [], neu)
@@ -1419,37 +1428,86 @@ def lauf(p, name, motor, optionen):
     b.close()
 
 
-# HA-Attrappe: zwei Plätze; Besuch mit Nächten aus Messung (naechte_auto) und einer Handkorrektur (naechte) → 2 Nächte, 1× geparkt
-subprocess.run(["sips", "-s", "format", "jpeg", os.path.join(HIER, "..", "icon-192.png"), "--out", f"{AUS}/ha-foto.jpg"], capture_output=True, check=True)
-json.dump({"bild": f"{AUS}/ha-foto.jpg", "stand": {"format": "frag-herbert", "fassung": 1, "quelle": "ha", "gelesen": "2026-11-28T12:00:00+01:00",
-    "plaetze": [{"id": "2026-08-01T18:00", "angelegt": "2026-08-01T18:00:00+02:00", "name": "Am Weiher", "land": "DE", "lat": 47.9, "lon": 11.4, "art": "Natur", "gepflegt": True, "titelfoto": "ha_eins",
-                 "besuche": [{"id": "2026-08-01T18:00", "ankunft": "2026-08-01T18:00:00+02:00", "abfahrt": "2026-08-04T10:00:00+02:00",
-                              "naechte": {"2026-08-03": "im"}, "naechte_auto": {"2026-08-01": "im", "2026-08-02": "aussen", "2026-08-03": "aussen"}}]},
-                {"id": "2026-09-10T12:00", "angelegt": "2026-09-10T12:00:00+02:00", "name": "Pass", "land": "AT", "lat": 47.2, "lon": 12.1, "besuche": [{"id": "2026-09-10T12:00", "ankunft": "2026-09-10T12:00:00+02:00", "abfahrt": "2026-09-10T15:00:00+02:00"}]}],
-    "fotos": [{"id": "ha_eins", "platz": "2026-08-01T18:00", "aufnahme": "2026-08-02T09:00:00+02:00", "breite": 192, "hoehe": 192}],
-    "kennung": "k1", "stand": 7, "art": "ganz", "entfernt": []},
-  "camper": {"lat": 47.9001, "lon": 11.4001, "zeit": "2026-11-28T11:00:00+01:00"},
-  "steckbrief": {"2026-08-01T18:00": {"naechte": 2, "tmin": -2.3, "tmin_summe": -1.0, "verbrauch_tage": 2, "verbrauch_wh": 700,
-                                      "solar": {"ausbeute": 64, "stufe": "mittel", "messungen": 3, "jahreszeiten": {"Sommer": {"t": 3, "wh": 812}}}}},
-  "aenderungen": {"format": "frag-herbert", "fassung": 1, "quelle": "ha", "gelesen": "2026-11-28T12:05:00+01:00", "kennung": "k1", "stand": 9, "art": "aenderungen",
-    "plaetze": [{"id": "2026-08-01T18:00", "angelegt": "2026-08-01T18:00:00+02:00", "name": "Am Weiher (neu)", "land": "DE", "lat": 47.9, "lon": 11.4, "art": "Natur", "gepflegt": True, "titelfoto": "ha_eins",
-                 "zeiten": {"name": "2026-11-28T12:00:00+01:00"},
-                 "besuche": [{"id": "2026-08-01T18:00", "ankunft": "2026-08-01T18:00:00+02:00", "abfahrt": "2026-08-04T10:00:00+02:00",
-                              "naechte": {"2026-08-03": "im"}, "naechte_auto": {"2026-08-01": "im", "2026-08-02": "aussen", "2026-08-03": "aussen"}}]}],
-    "fotos": [{"id": "ha_eins", "platz": "2026-08-01T18:00", "aufnahme": "2026-08-02T09:00:00+02:00", "breite": 192, "hoehe": 192}],
-    "entfernt": [{"id": "2026-09-10T12:00", "zeit": "2026-11-28T12:04:00+01:00"}]}},
-    open(f"{AUS}/ha-attrappe.json", "w"))
-srv = subprocess.Popen([sys.executable, os.path.join(HIER, "server.py"), str(PORT)], stdout=subprocess.DEVNULL,
-                       env={**os.environ, "HERBERT_HA_ATTRAPPE": f"{AUS}/ha-attrappe.json"})
-time.sleep(1)
-try:
-    with sync_playwright() as p:
-        ip, px = p.devices["iPhone 15 Pro Max"], p.devices["Pixel 7"]
-        px = {k: v for k, v in px.items() if k != "default_browser_type"}
-        for lauf_name, motor, opt in (("iphone", "webkit", ip), ("android", "chromium", px), ("mac", "webkit", {"viewport": {"width": 1440, "height": 900}}), ("chrome", "chromium", {"viewport": {"width": 1280, "height": 800}})):
-            if len(sys.argv) < 3 or sys.argv[2] == lauf_name:
-                lauf(p, lauf_name, motor, opt)
-finally:
-    srv.terminate()
-print(f"{sum(alle)} von {len(alle)} ok")
-sys.exit(0 if all(alle) else 1)
+def einzeln(geraet):
+    # HA-Attrappe: zwei Plätze; Besuch mit Nächten aus Messung (naechte_auto) und einer Handkorrektur (naechte) → 2 Nächte, 1× geparkt
+    subprocess.run(["sips", "-s", "format", "jpeg", os.path.join(HIER, "..", "icon-192.png"), "--out", f"{AUS}/ha-foto.jpg"], capture_output=True, check=True)
+    json.dump({"bild": f"{AUS}/ha-foto.jpg", "stand": {"format": "frag-herbert", "fassung": 1, "quelle": "ha", "gelesen": "2026-11-28T12:00:00+01:00",
+        "plaetze": [{"id": "2026-08-01T18:00", "angelegt": "2026-08-01T18:00:00+02:00", "name": "Am Weiher", "land": "DE", "lat": 47.9, "lon": 11.4, "art": "Natur", "gepflegt": True, "titelfoto": "ha_eins",
+                     "besuche": [{"id": "2026-08-01T18:00", "ankunft": "2026-08-01T18:00:00+02:00", "abfahrt": "2026-08-04T10:00:00+02:00",
+                                  "naechte": {"2026-08-03": "im"}, "naechte_auto": {"2026-08-01": "im", "2026-08-02": "aussen", "2026-08-03": "aussen"}}]},
+                    {"id": "2026-09-10T12:00", "angelegt": "2026-09-10T12:00:00+02:00", "name": "Pass", "land": "AT", "lat": 47.2, "lon": 12.1, "besuche": [{"id": "2026-09-10T12:00", "ankunft": "2026-09-10T12:00:00+02:00", "abfahrt": "2026-09-10T15:00:00+02:00"}]}],
+        "fotos": [{"id": "ha_eins", "platz": "2026-08-01T18:00", "aufnahme": "2026-08-02T09:00:00+02:00", "breite": 192, "hoehe": 192}],
+        "kennung": "k1", "stand": 7, "art": "ganz", "entfernt": []},
+      "camper": {"lat": 47.9001, "lon": 11.4001, "zeit": "2026-11-28T11:00:00+01:00"},
+      "steckbrief": {"2026-08-01T18:00": {"naechte": 2, "tmin": -2.3, "tmin_summe": -1.0, "verbrauch_tage": 2, "verbrauch_wh": 700,
+                                          "solar": {"ausbeute": 64, "stufe": "mittel", "messungen": 3, "jahreszeiten": {"Sommer": {"t": 3, "wh": 812}}}}},
+      "aenderungen": {"format": "frag-herbert", "fassung": 1, "quelle": "ha", "gelesen": "2026-11-28T12:05:00+01:00", "kennung": "k1", "stand": 9, "art": "aenderungen",
+        "plaetze": [{"id": "2026-08-01T18:00", "angelegt": "2026-08-01T18:00:00+02:00", "name": "Am Weiher (neu)", "land": "DE", "lat": 47.9, "lon": 11.4, "art": "Natur", "gepflegt": True, "titelfoto": "ha_eins",
+                     "zeiten": {"name": "2026-11-28T12:00:00+01:00"},
+                     "besuche": [{"id": "2026-08-01T18:00", "ankunft": "2026-08-01T18:00:00+02:00", "abfahrt": "2026-08-04T10:00:00+02:00",
+                                  "naechte": {"2026-08-03": "im"}, "naechte_auto": {"2026-08-01": "im", "2026-08-02": "aussen", "2026-08-03": "aussen"}}]}],
+        "fotos": [{"id": "ha_eins", "platz": "2026-08-01T18:00", "aufnahme": "2026-08-02T09:00:00+02:00", "breite": 192, "hoehe": 192}],
+        "entfernt": [{"id": "2026-09-10T12:00", "zeit": "2026-11-28T12:04:00+01:00"}]}},
+        open(f"{AUS}/ha-attrappe.json", "w"))
+    srv = subprocess.Popen([sys.executable, os.path.join(HIER, "server.py"), str(PORT)], stdout=subprocess.DEVNULL,
+                           env={**os.environ, "HERBERT_HA_ATTRAPPE": f"{AUS}/ha-attrappe.json"})
+    time.sleep(1)
+    try:
+        with sync_playwright() as p:
+            ip, px = p.devices["iPhone 15 Pro Max"], p.devices["Pixel 7"]
+            px = {k: v for k, v in px.items() if k != "default_browser_type"}
+            motor, opt = {"iphone": ("webkit", ip), "android": ("chromium", px), "mac": ("webkit", {"viewport": {"width": 1440, "height": 900}}),
+                          "chrome": ("chromium", {"viewport": {"width": 1280, "height": 800}})}[geraet]
+            lauf(p, geraet, motor, opt)
+    finally:
+        srv.terminate()
+    print(f"{sum(alle)} von {len(alle)} ok")
+    return all(alle)
+
+
+def gemeinsam(auftraege, gleichzeitig):
+    """Startet jeden Auftrag (name, befehl, umgebung) als eigenen Prozess, reicht die Ausgabe zeilenweise durch, zählt zusammen."""
+    import threading
+    sperre, zahlen, codes = threading.Lock(), {}, {}
+
+    def lies(name, pr):
+        for z in pr.stdout:
+            z = z.rstrip("\n")
+            if m := re.fullmatch(r"(\d+) von (\d+) ok.*", z):
+                zahlen[name] = (int(m[1]), int(m[2]))
+            with sperre:
+                print(z if f"[{name}]" in z else f"[{name}] {z}", flush=True)
+        codes[name] = pr.wait()
+
+    faeden = []
+    for name, befehl, umgebung in auftraege:
+        pr = subprocess.Popen(befehl, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={**os.environ, **umgebung})
+        f = threading.Thread(target=lies, args=(name, pr))
+        f.start()
+        faeden.append(f)
+        if not gleichzeitig:
+            f.join()
+    for f in faeden:
+        f.join()
+    for name, *_ in auftraege:
+        ok, n = zahlen.get(name, (0, 0))
+        print(f"{'OK  ' if codes[name] == 0 else 'FEHL'} {name}: {ok} von {n}" + ("" if n else " (abgebrochen)"))
+    gesamt = [sum(zahlen.get(a[0], (0, 0))[i] for a in auftraege) for i in (0, 1)]
+    print(f"{gesamt[0]} von {gesamt[1]} ok")
+    return all(c == 0 for c in codes.values())
+
+
+argumente = sys.argv[2:]
+if argumente and argumente[0] in GERAETE:
+    sys.exit(0 if einzeln(argumente[0]) else 1)
+if subprocess.run([sys.executable, os.path.join(HIER, "pruefen.py")]).returncode:
+    sys.exit("pruefen.py meldet Fehler – Test abgebrochen")
+geraete = ["iphone"] if "--schnell" in argumente else list(GERAETE)
+# je Gerät eigener Unterordner, Port und HA-Attrappe: gleichzeitige Läufe zählen sonst fremde Sätze im Protokoll mit
+auftraege = [(g, [sys.executable, os.path.abspath(__file__), os.path.join(AUS, g), g], {"HERBERT_TEST_PORT": str(8801 + i)})
+             for i, g in enumerate(geraete)]
+if "--seit" in argumente:
+    auftraege.append(("übergang", [sys.executable, os.path.join(HIER, "uebergang.py"), argumente[argumente.index("--seit") + 1],
+                                   os.path.join(AUS, "uebergang")], {}))
+print(("Schnell: " if "--schnell" in argumente else "Voll: ") + ", ".join(a[0] for a in auftraege), flush=True)
+sys.exit(0 if gemeinsam(auftraege, "--nacheinander" not in argumente) else 1)

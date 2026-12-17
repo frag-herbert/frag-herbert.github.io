@@ -21,14 +21,24 @@ gesichert wird mit einer Backup-Datei. Ohne Build-Werkzeug, ohne Fremdskripte (M
 ```bash
 tools/server.py                      # http://localhost:8790/ (nur dieser Rechner)
 tools/pruefen.py                     # Versionen, Vollständigkeit, Lizenzdateien, Datenschutztext, keine privaten Angaben
-tools/test.py <ausgabeordner>        # Durchlauf in WebKit und Chromium (Playwright)
+tools/test.py <ordner> [--seit <ref>]           # voll: vier Geräte gleichzeitig (WebKit/Chromium), vorher pruefen.py
+tools/test.py <ordner> --schnell [--seit <ref>] # schnell: nur iPhone
 tools/uebergang.py <git-Ref> [ordner] # Update von <git-Ref> auf den Arbeitsstand: Daten müssen erhalten bleiben
 ```
 
 **Neue Version:** `VERSION` in `app.js` und `sw.js` erhöhen, die `?v=` der geänderten Dateien überall angleichen, `tools/pruefen.py`, `tools/test.py`.
 
+**Tests – welche Stufe?** Immer mit `--seit <zuletzt veröffentlicht>` (Übergangstest läuft gleichzeitig mit).
+
+- **schnell** (`--schnell`, nur iPhone/WebKit, alle Schritte): kleine, örtlich begrenzte Änderung – Optik, Texte, eine neue Art,
+  ein einzelner Fehler.
+- **voll** (Vorgabe, iPhone, Android, Mac, Chrome gleichzeitig): mehrere Änderungen auf einmal; alles an Daten/Speicher,
+  HA-Abgleich, Import/Export, Backup, Service Worker, Karte; und spätestens nach drei schnellen Veröffentlichungen in Folge.
+- Stockt WebKit unter Last (Zeitüberschreitung beim Laden), das Gerät einzeln wiederholen (`tools/test.py <ordner> iphone`)
+  oder `--nacheinander`.
+
 **Veröffentlichen:** Push auf `main` → `.github/workflows/seite.yml` prüft mit `tools/pruefen.py` und stellt nur bei Erfolg
-die App-Dateien (ohne `tools/`) auf <https://frag-herbert.github.io/>. Vorher lokal `tools/test.py` und `tools/uebergang.py <zuletzt veröffentlicht>`.
+die App-Dateien (ohne `tools/`) auf <https://frag-herbert.github.io/>. Vorher lokal `tools/test.py <ordner> [--schnell] --seit <zuletzt veröffentlicht>`.
 
 ## Testversion (0.x)
 
